@@ -1,10 +1,16 @@
 import uuid
-from pathlib import Path
+import cv2
 
+from pathlib import Path
+from typing import Literal
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from functools import lru_cache
+
 from app.detectors.faces import FaceDetector
+from app.redact import redact
 
 @lru_cache(maxsize=1)
 def get_face_detector() -> FaceDetector:
@@ -19,6 +25,9 @@ def find_upload(job_id: str) -> Path | None:
 
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
+
+OUTPUT_DIR = Path("outputs")
+OUTPUT_DIR.mkdir(exist_ok=True)
 
 ALLOWED_TYPES = {
     "image/jpeg": ".jpg",
@@ -67,3 +76,44 @@ def detect(job_id: str):
         "job_id": job_id,
         "detections": detections
     }
+
+class Box(BaseModel):
+    x: int
+    y: int
+    width: int
+    height: int
+
+class Region(BaseModel):
+    id: int
+    box: Box
+
+class ApplyRequest(BaseModel):
+    style: Literal["blur", "pixelate", "solid"] = "blur"
+    regions: list[Region]
+
+@app.post("/jobs/{job_id}/apply")
+def apply(job_id: str, req: ApplyRequest):
+    path = find_upload(job_id)
+    if path is None:
+        raise HTTPException(404, "Job not found")
+
+    # cv2.imread decodes pixels only, so EXIF metadata is not carried over
+    image = cv2.imread(str(path))
+    if image is None:
+        raise HTTPException(500, "Could not read the image")
+
+    boxes = [r.box.model_dump() for r in req.regions]
+    result = redact(image, boxes, req.style)
+
+    cv2.imwrite(str(OUTPUT_DIR / f"{job_id}{path.suffix}"), result)
+    return {"job_id": job_id, "redacted_regions": len(boxes)}
+
+
+@app.get("/jobs/{job_id}/output")
+def get_output(job_id: str):
+    if not job_id.isalnum():
+        raise HTTPException(404, "Output not found")
+    matches = list(OUTPUT_DIR.glob(f"{job_id}.*"))
+    if not matches:
+        raise HTTPException(404, "Output not found")
+    return FileResponse(matches[0])
