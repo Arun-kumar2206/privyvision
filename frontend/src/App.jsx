@@ -1,86 +1,248 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import "./App.css";
 
 const API = "http://localhost:8000";
+const MIN_SIZE = 8; // ignore accidental clicks that drag less than 8 pixels
 
 export default function App() {
+  const [step, setStep] = useState("upload"); // upload | review | done
   const [file, setFile] = useState(null);
-  const [job, setJob] = useState(null);
-  const [style, setStyle] = useState("blur")
-  const [resultUrl, setResultUrl] = useState("");
-  const [status, setStatus] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [jobId, setJobId] = useState(null);
+  const [regions, setRegions] = useState([]);
+  const [imgSize, setImgSize] = useState(null);
+  const [style, setStyle] = useState("blur");
+  const [drag, setDrag] = useState(null);
+  const [outputUrl, setOutputUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const overlayRef = useRef(null);
+  const nextManualId = useRef(1000);
+
+  // Free the browser's copy of the image when it's replaced
+  useEffect(() => {
+    return () => previewUrl && URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   async function upload() {
-    const form = new FormData();
-    form.append("file", file);
+    setBusy(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${API}/jobs`, { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
 
-    const res = await fetch(`${API}/jobs`,
-      {
+      const det = await fetch(`${API}/jobs/${data.job_id}/detect`, { method: "POST" });
+      const result = await det.json();
+
+      setJobId(data.job_id);
+      setRegions(result.detections.map((d) => ({ ...d, selected: true })));
+      setPreviewUrl(URL.createObjectURL(file));
+      setStep("review");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function apply() {
+    setBusy(true);
+    setError("");
+    try {
+      const selected = regions
+        .filter((r) => r.selected)
+        .map((r) => ({ id: r.id, box: r.box }));
+
+      const res = await fetch(`${API}/jobs/${jobId}/apply`, {
         method: "POST",
-        body: form
-      }
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ style, regions: selected }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
+
+      setOutputUrl(`${API}/jobs/${jobId}/output?t=${Date.now()}`);
+      setStep("done");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function reset() {
+    setStep("upload");
+    setFile(null);
+    setPreviewUrl("");
+    setJobId(null);
+    setRegions([]);
+    setImgSize(null);
+    setOutputUrl("");
+    setError("");
+  }
+
+  function toggle(id) {
+    setRegions((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, selected: !r.selected } : r))
     );
-    const data = await res.json();
-    if (!res.ok){
-      setStatus(data.detail);
-      return;
-    }
-
-    const detect = await fetch(`${API}/jobs/${data.job_id}/detect`, {
-      method: "POST"
-    });
-    const result = await detect.json();
-    setJob({
-      job_id: data.job_id,
-      detections: result.detections
-    });
-    setResultUrl("");
-    setStatus(`Found ${result.detections.length} face(s)`);
-    console.log(result.detections)
   }
 
-  async function applyAll() {
-    const res = await fetch(`${API}/jobs/${job.job_id}/apply`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ style, regions: job.detections }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setStatus(data.detail);
-      return;
-    }
-    // The timestamp forces the browser to reload the image after each apply
-    setResultUrl(`${API}/jobs/${job.job_id}/output?t=${Date.now()}`);
-    setStatus(`Redacted ${data.redacted_regions} region(s)`);
+  // Convert a pointer position on the overlay into original-image pixels
+  function toImageCoords(e) {
+    const rect = overlayRef.current.getBoundingClientRect();
+    const sx = imgSize.w / rect.width;
+    const sy = imgSize.h / rect.height;
+    return {
+      x: Math.round((e.clientX - rect.left) * sx),
+      y: Math.round((e.clientY - rect.top) * sy),
+    };
   }
 
-  return (
-    <main style={{ maxWidth: 520, margin: "4rem auto", fontFamily: "system-ui" }}>
-      <h1>PrivyVision</h1>
+  function onPointerDown(e) {
+    // Only start a drag when the empty overlay is hit, not an existing box
+    if (e.target !== e.currentTarget) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const p = toImageCoords(e);
+    setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+  }
 
-      <input
-        type="file"
-        accept="image/jpeg,image/png"
-        onChange={(e) => setFile(e.target.files[0])}
-      />
-      <button disabled={!file} onClick={upload}>Upload</button>
+  function onPointerMove(e) {
+    if (!drag) return;
+    const p = toImageCoords(e);
+    setDrag({ ...drag, x1: p.x, y1: p.y });
+  }
 
-      {job && (
-        <div style={{ marginTop: 16 }}>
+  function onPointerUp() {
+    if (!drag) return;
+    const box = {
+      x: Math.min(drag.x0, drag.x1),
+      y: Math.min(drag.y0, drag.y1),
+      width: Math.abs(drag.x1 - drag.x0),
+      height: Math.abs(drag.y1 - drag.y0),
+    };
+    if (box.width >= MIN_SIZE && box.height >= MIN_SIZE) {
+      setRegions((prev) => [
+        ...prev,
+        {
+          id: nextManualId.current++,
+          category: "manual",
+          box,
+          confidence: null,
+          source: "manual",
+          selected: true,
+        },
+      ]);
+    }
+    setDrag(null);
+  }
+
+  const selectedCount = regions.filter((r) => r.selected).length;
+
+  if (step === "upload") {
+    return (
+      <main className="app">
+        <h1>PrivyVision</h1>
+        <input
+          type="file"
+          accept="image/jpeg,image/png"
+          onChange={(e) => setFile(e.target.files[0])}
+        />
+        <div className="controls">
+          <button className="primary" disabled={!file || busy} onClick={upload}>
+            {busy ? "Detecting…" : "Upload and detect"}
+          </button>
+        </div>
+        {error && <p className="error">{error}</p>}
+      </main>
+    );
+  }
+
+  if (step === "review") {
+    return (
+      <main className="app">
+        <h1>Review regions</h1>
+
+        <div className="stage">
+          <img
+            src={previewUrl}
+            alt="Uploaded"
+            onLoad={(e) =>
+              setImgSize({ w: e.target.naturalWidth, h: e.target.naturalHeight })
+            }
+          />
+
+          {imgSize && (
+            <div
+              ref={overlayRef}
+              className="overlay"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+            >
+              {regions.map((r) => (
+                <div
+                  key={r.id}
+                  className={`box ${r.selected ? "on" : "off"}`}
+                  style={{
+                    left: `${(r.box.x / imgSize.w) * 100}%`,
+                    top: `${(r.box.y / imgSize.h) * 100}%`,
+                    width: `${(r.box.width / imgSize.w) * 100}%`,
+                    height: `${(r.box.height / imgSize.h) * 100}%`,
+                  }}
+                  onClick={() => toggle(r.id)}
+                >
+                  <span className="box-label">
+                    {r.category}
+                    {r.confidence != null && ` ${Math.round(r.confidence * 100)}%`}
+                  </span>
+                </div>
+              ))}
+
+              {drag && (
+                <div
+                  className="draft"
+                  style={{
+                    left: `${(Math.min(drag.x0, drag.x1) / imgSize.w) * 100}%`,
+                    top: `${(Math.min(drag.y0, drag.y1) / imgSize.h) * 100}%`,
+                    width: `${(Math.abs(drag.x1 - drag.x0) / imgSize.w) * 100}%`,
+                    height: `${(Math.abs(drag.y1 - drag.y0) / imgSize.h) * 100}%`,
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="controls">
           <select value={style} onChange={(e) => setStyle(e.target.value)}>
             <option value="blur">Blur</option>
             <option value="pixelate">Pixelate</option>
             <option value="solid">Solid box</option>
           </select>
-          <button onClick={applyAll} disabled={job.detections.length === 0}>
-            Redact faces
+          <button className="primary" disabled={selectedCount === 0 || busy} onClick={apply}>
+            {busy ? "Redacting…" : `Redact ${selectedCount} region${selectedCount === 1 ? "" : "s"}`}
           </button>
+          <button onClick={reset}>Start over</button>
         </div>
-      )}
+        <p className="muted">
+          Click a box to include or skip it. Drag on empty space to add one.
+        </p>
+        {error && <p className="error">{error}</p>}
+      </main>
+    );
+  }
 
-      <p>{status}</p>
-
-      {resultUrl && <img src={resultUrl} alt="Redacted result" style={{ maxWidth: "100%" }} />}
+  return (
+    <main className="app">
+      <h1>Redacted</h1>
+      <img src={outputUrl} alt="Redacted result" style={{ width: "100%" }} />
+      <div className="controls">
+        <button className="primary" onClick={reset}>Start over</button>
+      </div>
     </main>
   );
 }

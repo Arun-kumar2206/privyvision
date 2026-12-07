@@ -1,0 +1,116 @@
+:root {
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #1a1a1a;
+  background: #fafafa;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  max-width: 720px;
+  margin: 3rem auto;
+  padding: 0 1.5rem;
+}
+
+h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 2rem;
+}
+
+.muted {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.error {
+  color: #b00020;
+  font-size: 0.9rem;
+}
+
+.controls {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  padding: 0.55rem 1rem;
+  border-radius: 6px;
+  border: 1px solid #1a1a1a;
+  background: #fff;
+  color: #1a1a1a;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #1a1a1a;
+  color: #fff;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The image and its box overlay share this container */
+.stage {
+  position: relative;
+  width: 100%;
+  line-height: 0;
+  user-select: none;
+  touch-action: none;
+}
+
+.stage img {
+  width: 100%;
+  display: block;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.box.on {
+  border-color: #d00000;
+  background: rgba(208, 0, 0, 0.15);
+}
+
+.box.off {
+  border-color: #999;
+  border-style: dashed;
+  background: transparent;
+}
+
+.box-label {
+  position: absolute;
+  top: -1.4rem;
+  left: -2px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  background: #1a1a1a;
+  color: #fff;
+  padding: 0.1rem 0.35rem;
+  line-height: 1.2;
+}
+
+.draft {
+  position: absolute;
+  border: 2px dashed #1a1a1a;
+  pointer-events: none;
+}
