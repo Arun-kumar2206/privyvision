@@ -114,3 +114,14 @@ button:disabled {
   border: 2px dashed #1a1a1a;
   pointer-events: none;
 }
+
+a.button {
+  display: inline-block;
+  font: inherit;
+  padding: 0.55rem 1rem;
+  border-radius: 6px;
+  border: 1px solid #1a1a1a;
+  background: #1a1a1a;
+  color: #fff;
+  text-decoration: none;
+}

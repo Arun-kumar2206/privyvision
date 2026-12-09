@@ -6,6 +6,8 @@ from typing import Literal
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from contextlib import asynccontextmanager
+from app.jobs import create_record, mark_downloaded, start_cleanup_thread
 from pydantic import BaseModel
 from functools import lru_cache
 
@@ -35,7 +37,12 @@ ALLOWED_TYPES = {
 }
 MAX_BYTES = 10 * 1024 * 1024
 
-app = FastAPI(title="PrivyVision")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    start_cleanup_thread()
+    yield
+
+app = FastAPI(title="PrivyVision", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -60,6 +67,7 @@ async def create_job(file: UploadFile = File(...)):
 
     job_id = uuid.uuid4().hex
     (UPLOAD_DIR / f"{job_id}{ext}").write_bytes(data)
+    create_record(job_id)
     return {"job_id": job_id}
 
 @app.post("/jobs/{job_id}/detect")
@@ -117,3 +125,14 @@ def get_output(job_id: str):
     if not matches:
         raise HTTPException(404, "Output not found")
     return FileResponse(matches[0])
+
+@app.get("/jobs/{job_id}/download")
+def download(job_id: str):
+    if not job_id.isalnum():
+        raise HTTPException(404, "Output not found")
+    matches = list(OUTPUT_DIR.glob(f"{job_id}.*"))
+    if not matches:
+        raise HTTPException(404, "Output not found")
+
+    mark_downloaded(job_id)
+    return FileResponse(matches[0], filename=f"redacted-{matches[0].name}")

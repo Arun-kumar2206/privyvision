@@ -240,8 +240,15 @@ export default function App() {
     <main className="app">
       <h1>Redacted</h1>
       <img src={outputUrl} alt="Redacted result" style={{ width: "100%" }} />
+      <p className="muted">
+        Files are deleted 5 minutes after you download them. If you don't download,
+        they're deleted 10 minutes after upload.
+      </p>
       <div className="controls">
-        <button className="primary" onClick={reset}>Start over</button>
+        <a className="button" href={`${API}/jobs/${jobId}/download`}>
+          Download
+        </a>
+        <button onClick={reset}>Start over</button>
       </div>
     </main>
   );
