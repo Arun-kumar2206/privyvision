@@ -16,6 +16,7 @@ export default function App() {
   const [outputUrl, setOutputUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [categories, setCategories] = useState({ face: true, plate: true });
 
   const overlayRef = useRef(null);
   const nextManualId = useRef(1000);
@@ -25,7 +26,13 @@ export default function App() {
     return () => previewUrl && URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-  async function upload() {
+    async function upload() {
+    const chosen = Object.keys(categories).filter((c) => categories[c]);
+    if (chosen.length === 0) {
+      setError("Choose at least one category");
+      return;
+    }
+
     setBusy(true);
     setError("");
     try {
@@ -35,8 +42,12 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
 
-      const det = await fetch(`${API}/jobs/${data.job_id}/detect`, { method: "POST" });
+      const det = await fetch(
+        `${API}/jobs/${data.job_id}/detect?categories=${chosen.join(",")}`,
+        { method: "POST" }
+      );
       const result = await det.json();
+      if (!det.ok) throw new Error(result.detail);
 
       setJobId(data.job_id);
       setRegions(result.detections.map((d) => ({ ...d, selected: true })));
@@ -151,6 +162,22 @@ export default function App() {
           accept="image/jpeg,image/png"
           onChange={(e) => setFile(e.target.files[0])}
         />
+
+        <div className="controls">
+          {Object.keys(categories).map((c) => (
+            <label key={c}>
+              <input
+                type="checkbox"
+                checked={categories[c]}
+                onChange={(e) =>
+                  setCategories({ ...categories, [c]: e.target.checked })
+                }
+              />{" "}
+              {c === "face" ? "Faces" : "Number plates"}
+            </label>
+          ))}
+        </div>
+
         <div className="controls">
           <button className="primary" disabled={!file || busy} onClick={upload}>
             {busy ? "Detecting…" : "Upload and detect"}

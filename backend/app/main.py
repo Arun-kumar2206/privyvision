@@ -9,15 +9,9 @@ from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
 from app.jobs import create_record, mark_downloaded, start_cleanup_thread
 from pydantic import BaseModel
-from functools import lru_cache
-
-from app.detectors.faces import FaceDetector
+from app.detectors import CATEGORIES, get_detector
 from app.redact import redact
 
-@lru_cache(maxsize=1)
-def get_face_detector() -> FaceDetector:
-    # Loaded once and reused, so the model is not reloaded for every request
-    return FaceDetector()
 
 def find_upload(job_id: str) -> Path | None:
     if not job_id.isalnum():
@@ -71,19 +65,23 @@ async def create_job(file: UploadFile = File(...)):
     return {"job_id": job_id}
 
 @app.post("/jobs/{job_id}/detect")
-def detect(job_id: str):
+def detect(job_id: str, categories: str = "face,plate"):
     path = find_upload(job_id)
     if path is None:
         raise HTTPException(404, "Job not found")
 
-    detections = get_face_detector().detect(path)
+    wanted = [c for c in categories.split(",") if c in CATEGORIES]
+    if not wanted:
+        raise HTTPException(400, "No valid categories selected")
+
+    detections = []
+    for category in wanted:
+        detections.extend(get_detector(category).detect(path))
+
     for i, d in enumerate(detections, start=1):
         d["id"] = i
 
-    return {
-        "job_id": job_id,
-        "detections": detections
-    }
+    return {"job_id": job_id, "detections": detections}
 
 class Box(BaseModel):
     x: int
