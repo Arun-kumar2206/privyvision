@@ -4,8 +4,10 @@ from pathlib import Path
 from .yolo import YoloDetector
 
 # One entry per category. Adding a new category means adding one entry here.
-#   conf:  minimum confidence to keep a box (lower finds more, with more false alarms)
-#   imgsz: size the image is resized to before detection (larger finds smaller objects, but is slower)
+#   conf:     minimum confidence to keep a box
+#   imgsz:    size the image is resized to before detection
+#   aspect:   allowed width-to-height range for a box (None means no check)
+#   min_side: smallest allowed width or height in pixels
 SETTINGS = {
     "face": {
         "weights": Path("models/yolov8n-face.pt"),
@@ -14,8 +16,10 @@ SETTINGS = {
     },
     "plate": {
         "weights": Path("models/yolov8-license-plate.pt"),
-        "conf": 0.15,
+        "conf": 0.4,
         "imgsz": 1280,
+        "aspect": (2.0, 5.5),
+        "min_side": 25,
     },
 }
 
@@ -25,4 +29,11 @@ CATEGORIES = list(SETTINGS)
 @lru_cache(maxsize=None)
 def get_detector(category: str) -> YoloDetector:
     s = SETTINGS[category]
-    return YoloDetector(category, s["weights"], s["conf"], s["imgsz"])
+    return YoloDetector(
+        category,
+        s["weights"],
+        s["conf"],
+        s["imgsz"],
+        aspect=s.get("aspect"),
+        min_side=s.get("min_side", 0),
+    )
