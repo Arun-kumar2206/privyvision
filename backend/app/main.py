@@ -1,9 +1,10 @@
 import uuid
 import cv2
+import subprocess
 
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
@@ -11,7 +12,7 @@ from app.jobs import create_record, mark_downloaded, start_cleanup_thread
 from pydantic import BaseModel
 from app.detectors import CATEGORIES, get_detector
 from app.redact import redact
-from app.video import check_length
+from app.video import check_length, redact_video
 
 
 def find_upload(job_id: str) -> Path | None:
@@ -150,3 +151,32 @@ def download(job_id: str):
 
     mark_downloaded(job_id)
     return FileResponse(matches[0], filename=f"redacted-{matches[0].name}")
+
+@app.post("/jobs/{job_id}/process-video")
+def process_video(
+    job_id: str,
+    categories: str = "face,plate",
+    style: Literal["blur", "pixelate", "solid"] = "blur",
+    every_n: int = Query(5, ge=1, le=30)
+):
+    path = find_upload(job_id)
+    if path is None or path.suffix not in (".mp4", ".mov"):
+        raise HTTPException(404, "Video job not found")
+
+    wanted = [c for c in categories.split(",") if c in CATEGORIES]
+    if not wanted:
+        raise HTTPException(400, "No valid categories selected")
+
+    def detect_frame(sample: Path) -> list[dict]:
+        found = []
+        for category in wanted:
+            found.extend(get_detector(category).detect(sample))
+        return found
+
+    dst = OUTPUT_DIR / f"{job_id}.mp4"
+    try:
+        stats = redact_video(path, dst, detect_frame, style, every_n=every_n)
+    except subprocess.CalledProcessError:
+        raise HTTPException(500, "Video encoding failed")
+
+    return {"job_id": job_id, **stats}
