@@ -11,6 +11,7 @@ from app.jobs import create_record, mark_downloaded, start_cleanup_thread
 from pydantic import BaseModel
 from app.detectors import CATEGORIES, get_detector
 from app.redact import redact
+from app.video import check_length
 
 
 def find_upload(job_id: str) -> Path | None:
@@ -27,9 +28,13 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 
 ALLOWED_TYPES = {
     "image/jpeg": ".jpg",
-    "image/png": ".png"
+    "image/png": ".png",
+    "video/mp4": ".mp4",
+    "video/quicktime": ".mov",
 }
-MAX_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -53,16 +58,27 @@ def health():
 async def create_job(file: UploadFile = File(...)):
     ext = ALLOWED_TYPES.get(file.content_type)
     if ext is None:
-        raise HTTPException(400, "Only JPEG and PNG files are supported")
+        raise HTTPException(400, "Only JPEG, PNG, MP4 and MOV files are supported")
 
+    is_video = ext in (".mp4", ".mov")
     data = await file.read()
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "File is too large (max 10MB)")
+    limit = MAX_VIDEO_BYTES if is_video else MAX_IMAGE_BYTES
+    if len(data) > limit:
+        raise HTTPException(413, f"File is too large (max {limit // (1024 * 1024)} MB)")
 
     job_id = uuid.uuid4().hex
-    (UPLOAD_DIR / f"{job_id}{ext}").write_bytes(data)
+    path = UPLOAD_DIR / f"{job_id}{ext}"
+    path.write_bytes(data)
+
+    if is_video:
+        try:
+            check_length(path)
+        except ValueError as err:
+            path.unlink(missing_ok=True)
+            raise HTTPException(400, str(err))
+
     create_record(job_id)
-    return {"job_id": job_id}
+    return {"job_id": job_id, "type": "video" if is_video else "image"}
 
 @app.post("/jobs/{job_id}/detect")
 def detect(job_id: str, categories: str = "face,plate"):
