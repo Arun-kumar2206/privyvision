@@ -5,6 +5,7 @@ const API = "http://localhost:8000";
 const MIN_SIZE = 8; // ignore accidental clicks that drag less than 8 pixels
 
 export default function App() {
+  const [mediaType, setMediaType] = useState("image");
   const [step, setStep] = useState("upload"); // upload | review | done
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
@@ -26,7 +27,7 @@ export default function App() {
     return () => previewUrl && URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-    async function upload() {
+  async function upload() {
     const chosen = Object.keys(categories).filter((c) => categories[c]);
     if (chosen.length === 0) {
       setError("Choose at least one category");
@@ -42,6 +43,11 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
 
+      if (data.type === "video") {
+        await processVideo(data.job_id, chosen);
+        return;
+      }
+
       const det = await fetch(
         `${API}/jobs/${data.job_id}/detect?categories=${chosen.join(",")}`,
         { method: "POST" }
@@ -50,6 +56,7 @@ export default function App() {
       if (!det.ok) throw new Error(result.detail);
 
       setJobId(data.job_id);
+      setMediaType("image");
       setRegions(result.detections.map((d) => ({ ...d, selected: true })));
       setPreviewUrl(URL.createObjectURL(file));
       setStep("review");
@@ -58,6 +65,20 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function processVideo(id, chosen) {
+    const params = new URLSearchParams({ categories: chosen.join(","), style });
+    const res = await fetch(`${API}/jobs/${id}/process-video?${params}`, {
+      method: "POST",
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail);
+
+    setJobId(id);
+    setMediaType("video");
+    setOutputUrl(`${API}/jobs/${id}/output?t=${Date.now()}`);
+    setStep("done");
   }
 
   async function apply() {
@@ -159,7 +180,7 @@ export default function App() {
         <h1>PrivyVision</h1>
         <input
           type="file"
-          accept="image/jpeg,image/png"
+          accept="image/jpeg,image/png,video/mp4,video/quicktime"
           onChange={(e) => setFile(e.target.files[0])}
         />
 
@@ -179,10 +200,21 @@ export default function App() {
         </div>
 
         <div className="controls">
+          <select value={style} onChange={(e) => setStyle(e.target.value)}>
+            <option value="blur">Blur</option>
+            <option value="pixelate">Pixelate</option>
+            <option value="solid">Solid box</option>
+          </select>
           <button className="primary" disabled={!file || busy} onClick={upload}>
-            {busy ? "Detecting…" : "Upload and detect"}
+            {busy ? "Processing…" : "Upload and process"}
           </button>
         </div>
+
+        {busy && (
+          <p className="muted">
+            Images take a few seconds. Videos can take a few minutes.
+          </p>
+        )}
         {error && <p className="error">{error}</p>}
       </main>
     );
@@ -265,8 +297,14 @@ export default function App() {
 
   return (
     <main className="app">
-      <h1>Redacted</h1>
-      <img src={outputUrl} alt="Redacted result" style={{ width: "100%" }} />
+      <h1>{mediaType === "video" ? "Redacted video" : "Redacted"}</h1>
+
+      {mediaType === "video" ? (
+        <video src={outputUrl} controls style={{ width: "100%" }} />
+      ) : (
+        <img src={outputUrl} alt="Redacted result" style={{ width: "100%" }} />
+      )}
+
       <p className="muted">
         Files are deleted 5 minutes after you download them. If you don't download,
         they're deleted 10 minutes after upload.
