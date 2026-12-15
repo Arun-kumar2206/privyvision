@@ -85,14 +85,10 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const selected = regions
-        .filter((r) => r.selected)
-        .map((r) => ({ id: r.id, box: r.box }));
-
       const res = await fetch(`${API}/jobs/${jobId}/apply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ style, regions: selected }),
+        body: JSON.stringify({ style, regions }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
@@ -313,6 +309,7 @@ export default function App() {
         <a className="button" href={`${API}/jobs/${jobId}/download`}>
           Download
         </a>
+        <a href={`${API}/jobs/${jobId}/report`}>Report (JSON)</a>
         <button onClick={reset}>Start over</button>
       </div>
     </main>
