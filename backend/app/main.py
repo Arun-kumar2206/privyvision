@@ -157,7 +157,7 @@ def process_video(
     job_id: str,
     categories: str = "face,plate",
     style: Literal["blur", "pixelate", "solid"] = "blur",
-    every_n: int = Query(5, ge=1, le=30)
+    every_n: int = Query(1, ge=1, le=30)
 ):
     path = find_upload(job_id)
     if path is None or path.suffix not in (".mp4", ".mov"):
