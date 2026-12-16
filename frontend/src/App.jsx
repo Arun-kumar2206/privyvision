@@ -18,6 +18,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [categories, setCategories] = useState({ face: true, plate: true });
+  const [progress, setProgress] = useState(0);
 
   const overlayRef = useRef(null);
   const nextManualId = useRef(1000);
@@ -35,6 +36,7 @@ export default function App() {
     }
 
     setBusy(true);
+    setProgress(0);
     setError("");
     try {
       const form = new FormData();
@@ -74,6 +76,17 @@ export default function App() {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail);
+
+    // Poll the status until the background job finishes
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const statusRes = await fetch(`${API}/jobs/${id}/status`);
+      const s = await statusRes.json();
+      setProgress(s.progress);
+
+      if (s.status === "failed") throw new Error(s.message || "Video processing failed");
+      if (s.status === "done") break;
+    }
 
     setJobId(id);
     setMediaType("video");
@@ -206,10 +219,20 @@ export default function App() {
           </button>
         </div>
 
-        {busy && (
-          <p className="muted">
-            Images take a few seconds. Videos can take a few minutes.
-          </p>
+        {busy && file?.type.startsWith("video") && (
+          <div style={{ marginTop: 16 }}>
+            <div className="progress">
+              <div className="progress-fill" style={{ width: `${progress * 100}%` }} />
+            </div>
+            <p className="muted">
+              {progress >= 1
+                ? "Finishing and encoding the video…"
+                : `Processing ${Math.round(progress * 100)}%`}
+            </p>
+          </div>
+        )}
+        {busy && !file?.type.startsWith("video") && (
+          <p className="muted">Processing…</p>
         )}
         {error && <p className="error">{error}</p>}
       </main>
