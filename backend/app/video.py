@@ -35,16 +35,19 @@ def check_length(path: Path) -> dict:
     return info
 
 
-def redact_video(src: Path, dst: Path, detect_frame, style: str, every_n: int = 5) -> dict:
-    """
-    detect_frame(image_path) -> list of detections, the same as for images.
-    Detection runs on every `every_n`th frame. The boxes from that frame are
-    reused for the frames that follow, until the next detection.
-    """
+def redact_video(
+    src: Path,
+    dst: Path,
+    detect_frame,
+    style: str,
+    every_n: int = 1,
+    on_progress=None,
+) -> dict:
     cap = cv2.VideoCapture(str(src))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
     frame_no = 0
     boxes = []
@@ -70,10 +73,12 @@ def redact_video(src: Path, dst: Path, detect_frame, style: str, every_n: int = 
             writer.write(redact(frame, boxes, style) if boxes else frame)
             frame_no += 1
 
+            if on_progress:
+                on_progress(frame_no, total)
+
         cap.release()
         writer.release()
 
-        # Re-encode as H.264 for browser playback, remove all metadata, and drop audio
         subprocess.run(
             [
                 "ffmpeg", "-y", "-loglevel", "error",

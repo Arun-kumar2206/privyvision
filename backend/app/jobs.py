@@ -24,7 +24,13 @@ def _write(job_id: str, record: dict) -> None:
 
 
 def create_record(job_id: str) -> None:
-    _write(job_id, {"created_at": time.time(), "downloaded_at": None})
+    _write(job_id, {
+        "created_at": time.time(),
+        "downloaded_at": None,
+        "status": "uploaded",
+        "progress": 0.0,
+        "message": None,
+    })
 
 
 def load_record(job_id: str) -> dict | None:
@@ -40,6 +46,13 @@ def mark_downloaded(job_id: str) -> None:
     if record and record["downloaded_at"] is None:
         record["downloaded_at"] = time.time()
         _write(job_id, record)
+
+def update_record(job_id: str, **fields) -> None:
+    record = load_record(job_id)
+    if record is None:
+        return
+    record.update(fields)
+    _write(job_id, record)
 
 
 def _expires_at(record: dict) -> float:
@@ -63,7 +76,11 @@ def sweep() -> None:
     for path in JOBS_DIR.glob("*.json"):
         job_id = path.stem
         record = load_record(job_id)
-        if record and _expires_at(record) <= now:
+        if record is None:
+            continue
+        if record.get("status") in ("queued", "processing"):
+            continue
+        if _expires_at(record) <= now:
             delete_job(job_id)
 
 

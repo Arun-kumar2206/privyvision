@@ -1,14 +1,15 @@
 import uuid
 import cv2
 import subprocess
+import threading
 
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
-from app.jobs import create_record, mark_downloaded, start_cleanup_thread
+from app.jobs import create_record, mark_downloaded, start_cleanup_thread, load_record, update_record
 from pydantic import BaseModel
 from app.detectors import CATEGORIES, get_detector
 from app.redact import redact
@@ -51,6 +52,45 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# One video at a time, because the models are shared and MPS is not thread-safe
+video_lock = threading.Lock()
+
+
+def run_video_job(job_id: str, path: Path, wanted: list[str], style: str, every_n: int):
+    with video_lock:
+        update_record(job_id, status="processing", progress=0.0, message=None)
+
+        def detect_frame(sample: Path) -> list[dict]:
+            found = []
+            for category in wanted:
+                found.extend(get_detector(category).detect(sample))
+            return found
+
+        def on_progress(done: int, total: int) -> None:
+            if total:
+                update_record(job_id, progress=round(done / total, 3))
+
+        try:
+            dst = OUTPUT_DIR / f"{job_id}.mp4"
+            stats = redact_video(
+                path, dst, detect_frame, style, every_n=every_n, on_progress=on_progress
+            )
+            write_report(job_id, {
+                "media_type": "video",
+                "style": style,
+                "categories": wanted,
+                "summary": {
+                    "frames": stats["frames"],
+                    "detected_every": stats["detected_every"],
+                    "boxes_applied": stats["boxes_applied"],
+                },
+                "regions": [],
+                "note": "Per-frame boxes are not listed for video yet.",
+            })
+            update_record(job_id, status="done", progress=1.0)
+        except Exception as err:
+            update_record(job_id, status="failed", message=str(err))
 
 @app.get("/health")
 def health():
@@ -173,12 +213,13 @@ def download(job_id: str):
     mark_downloaded(job_id)
     return FileResponse(matches[0], filename=f"redacted-{matches[0].name}")
 
-@app.post("/jobs/{job_id}/process-video")
+@app.post("/jobs/{job_id}/process-video", status_code=202)
 def process_video(
     job_id: str,
+    background: BackgroundTasks,
     categories: str = "face,plate",
     style: Literal["blur", "pixelate", "solid"] = "blur",
-    every_n: int = Query(1, ge=1, le=30)
+    every_n: int = Query(1, ge=1, le=30),
 ):
     path = find_upload(job_id)
     if path is None or path.suffix not in (".mp4", ".mov"):
@@ -188,32 +229,9 @@ def process_video(
     if not wanted:
         raise HTTPException(400, "No valid categories selected")
 
-    def detect_frame(sample: Path) -> list[dict]:
-        found = []
-        for category in wanted:
-            found.extend(get_detector(category).detect(sample))
-        return found
-
-    dst = OUTPUT_DIR / f"{job_id}.mp4"
-    try:
-        stats = redact_video(path, dst, detect_frame, style, every_n=every_n)
-    except subprocess.CalledProcessError:
-        raise HTTPException(500, "Video encoding failed")
-
-    write_report(job_id, {
-        "media_type": "video",
-        "style": style,
-        "categories": wanted,
-        "summary": {
-            "frames": stats["frames"],
-            "detected_every": stats["detected_every"],
-            "boxes_applied": stats["boxes_applied"],
-        },
-        "regions": [],
-        "note": "Per-frame boxes are not listed for video yet.",
-    })
-
-    return {"job_id": job_id, **stats}
+    update_record(job_id, status="queued", progress=0.0, message=None)
+    background.add_task(run_video_job, job_id, path, wanted, style, every_n)
+    return {"job_id": job_id, "status": "queued"}
 
 @app.get("/jobs/{job_id}/report")
 def get_report(job_id: str):
@@ -226,3 +244,17 @@ def get_report(job_id: str):
     # Downloading the report counts as a download for the cleanup timer
     mark_downloaded(job_id)
     return FileResponse(path, filename=f"report-{job_id}.json", media_type="application/json")
+
+@app.get("/jobs/{job_id}/status")
+def job_status(job_id: str):
+    if not job_id.isalnum():
+        raise HTTPException(404, "Job not found")
+    record = load_record(job_id)
+    if record is None:
+        raise HTTPException(404, "Job not found")
+    return {
+        "job_id": job_id,
+        "status": record.get("status", "uploaded"),
+        "progress": record.get("progress", 0.0),
+        "message": record.get("message"),
+    }
