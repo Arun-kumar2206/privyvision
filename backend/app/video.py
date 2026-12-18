@@ -35,12 +35,20 @@ def check_length(path: Path) -> dict:
     return info
 
 
+def _new_tracker():
+    # CSRT is in the main module on newer OpenCV, and under "legacy" on some builds
+    if hasattr(cv2, "TrackerCSRT_create"):
+        return cv2.TrackerCSRT_create()
+    return cv2.legacy.TrackerCSRT_create()
+
+
 def redact_video(
     src: Path,
     dst: Path,
     detect_frame,
     style: str,
     every_n: int = 1,
+    track: bool = False,
     on_progress=None,
 ) -> dict:
     cap = cv2.VideoCapture(str(src))
@@ -51,6 +59,8 @@ def redact_video(
 
     frame_no = 0
     boxes = []
+    trackers = []
+    detections_run = 0
     boxes_applied = 0
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -65,10 +75,31 @@ def redact_video(
                 break
 
             if frame_no % every_n == 0:
+                # Detection frame: fresh boxes, and fresh trackers started on them
                 sample = Path(tmp) / "frame.png"
                 cv2.imwrite(str(sample), frame)
                 boxes = [d["box"] for d in detect_frame(sample)]
+                detections_run += 1
                 boxes_applied += len(boxes)
+
+                trackers = []
+                if track:
+                    for b in boxes:
+                        t = _new_tracker()
+                        t.init(frame, (b["x"], b["y"], b["width"], b["height"]))
+                        trackers.append(t)
+
+            elif track and trackers:
+                # Between detections: move each box with its tracker, drop lost ones
+                kept_boxes, kept_trackers = [], []
+                for t in trackers:
+                    found, (x, y, w, h) = t.update(frame)
+                    if found:
+                        kept_boxes.append(
+                            {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
+                        )
+                        kept_trackers.append(t)
+                boxes, trackers = kept_boxes, kept_trackers
 
             writer.write(redact(frame, boxes, style) if boxes else frame)
             frame_no += 1
@@ -93,4 +124,10 @@ def redact_video(
             check=True,
         )
 
-    return {"frames": frame_no, "detected_every": every_n, "boxes_applied": boxes_applied}
+    return {
+        "frames": frame_no,
+        "detected_every": every_n,
+        "detections_run": detections_run,
+        "tracking": track,
+        "boxes_applied": boxes_applied,
+    }

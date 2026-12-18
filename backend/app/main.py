@@ -57,7 +57,9 @@ app.add_middleware(
 video_lock = threading.Lock()
 
 
-def run_video_job(job_id: str, path: Path, wanted: list[str], style: str, every_n: int):
+def run_video_job(
+    job_id: str, path: Path, wanted: list[str], style: str, every_n: int, track: bool
+):
     with video_lock:
         update_record(job_id, status="processing", progress=0.0, message=None)
 
@@ -74,7 +76,13 @@ def run_video_job(job_id: str, path: Path, wanted: list[str], style: str, every_
         try:
             dst = OUTPUT_DIR / f"{job_id}.mp4"
             stats = redact_video(
-                path, dst, detect_frame, style, every_n=every_n, on_progress=on_progress
+                path,
+                dst,
+                detect_frame,
+                style,
+                every_n=every_n,
+                track=track,
+                on_progress=on_progress,
             )
             write_report(job_id, {
                 "media_type": "video",
@@ -83,6 +91,8 @@ def run_video_job(job_id: str, path: Path, wanted: list[str], style: str, every_
                 "summary": {
                     "frames": stats["frames"],
                     "detected_every": stats["detected_every"],
+                    "detections_run": stats["detections_run"],
+                    "tracking": stats["tracking"],
                     "boxes_applied": stats["boxes_applied"],
                 },
                 "regions": [],
@@ -220,6 +230,7 @@ def process_video(
     categories: str = "face,plate",
     style: Literal["blur", "pixelate", "solid"] = "blur",
     every_n: int = Query(1, ge=1, le=30),
+    track: bool = False,
 ):
     path = find_upload(job_id)
     if path is None or path.suffix not in (".mp4", ".mov"):
@@ -230,7 +241,7 @@ def process_video(
         raise HTTPException(400, "No valid categories selected")
 
     update_record(job_id, status="queued", progress=0.0, message=None)
-    background.add_task(run_video_job, job_id, path, wanted, style, every_n)
+    background.add_task(run_video_job, job_id, path, wanted, style, every_n, track)
     return {"job_id": job_id, "status": "queued"}
 
 @app.get("/jobs/{job_id}/report")
