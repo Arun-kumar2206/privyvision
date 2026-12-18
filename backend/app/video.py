@@ -80,7 +80,6 @@ def redact_video(
                 cv2.imwrite(str(sample), frame)
                 boxes = [d["box"] for d in detect_frame(sample)]
                 detections_run += 1
-                boxes_applied += len(boxes)
 
                 trackers = []
                 if track:
@@ -101,6 +100,7 @@ def redact_video(
                         kept_trackers.append(t)
                 boxes, trackers = kept_boxes, kept_trackers
 
+            boxes_applied += len(boxes)
             writer.write(redact(frame, boxes, style) if boxes else frame)
             frame_no += 1
 
