@@ -1,33 +1,46 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
-
-const API = "http://localhost:8000";
-const MIN_SIZE = 8; // ignore accidental clicks that drag less than 8 pixels
+import { API } from "./constants";
+import Masthead from "./components/Masthead";
+import UploadStep from "./components/UploadStep";
+import ReviewStep from "./components/ReviewStep";
+import ResultStep from "./components/ResultStep";
 
 export default function App() {
-  const [mediaType, setMediaType] = useState("image");
   const [step, setStep] = useState("upload"); // upload | review | done
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [jobId, setJobId] = useState(null);
   const [regions, setRegions] = useState([]);
-  const [imgSize, setImgSize] = useState(null);
   const [style, setStyle] = useState("blur");
-  const [drag, setDrag] = useState(null);
-  const [outputUrl, setOutputUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [categories, setCategories] = useState({ face: true, plate: true });
-  const [progress, setProgress] = useState(0);
   const [videoMode, setVideoMode] = useState("fast");
+  const [mediaType, setMediaType] = useState("image");
+  const [outputUrl, setOutputUrl] = useState("");
+  const [summary, setSummary] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState("");
 
-  const overlayRef = useRef(null);
   const nextManualId = useRef(1000);
+  const selectedCount = regions.filter((r) => r.selected).length;
 
   // Free the browser's copy of the image when it's replaced
   useEffect(() => {
     return () => previewUrl && URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
+
+  // ⌘↵ / Ctrl↵ runs the redaction from the review screen
+  useEffect(() => {
+    if (step !== "review") return;
+    function onKey(e) {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && selectedCount > 0 && !busy) {
+        apply();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step, selectedCount, busy, regions, style, jobId]);
 
   async function upload() {
     const chosen = Object.keys(categories).filter((c) => categories[c]);
@@ -72,7 +85,7 @@ export default function App() {
 
   async function processVideo(id, chosen) {
     const params = new URLSearchParams({ categories: chosen.join(","), style });
-    if (videoMode === "fast"){
+    if (videoMode === "fast") {
       params.set("every_n", "10");
       params.set("track", "true");
     } else {
@@ -84,7 +97,7 @@ export default function App() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail);
 
-    // Poll the status until the background job finishes
+    // Poll until the background job finishes
     while (true) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       const statusRes = await fetch(`${API}/jobs/${id}/status`);
@@ -97,6 +110,7 @@ export default function App() {
 
     setJobId(id);
     setMediaType("video");
+    setSummary(null);
     setOutputUrl(`${API}/jobs/${id}/output?t=${Date.now()}`);
     setStep("done");
   }
@@ -113,6 +127,7 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
 
+      setSummary({ found: regions.length, redacted: selectedCount });
       setOutputUrl(`${API}/jobs/${jobId}/output?t=${Date.now()}`);
       setStep("done");
     } catch (err) {
@@ -128,8 +143,10 @@ export default function App() {
     setPreviewUrl("");
     setJobId(null);
     setRegions([]);
-    setImgSize(null);
     setOutputUrl("");
+    setSummary(null);
+    setMediaType("image");
+    setProgress(0);
     setError("");
   }
 
@@ -139,215 +156,74 @@ export default function App() {
     );
   }
 
-  // Convert a pointer position on the overlay into original-image pixels
-  function toImageCoords(e) {
-    const rect = overlayRef.current.getBoundingClientRect();
-    const sx = imgSize.w / rect.width;
-    const sy = imgSize.h / rect.height;
-    return {
-      x: Math.round((e.clientX - rect.left) * sx),
-      y: Math.round((e.clientY - rect.top) * sy),
-    };
+  function addBox(box) {
+    setRegions((prev) => [
+      ...prev,
+      {
+        id: nextManualId.current++,
+        category: "manual",
+        box,
+        confidence: null,
+        source: "manual",
+        selected: true,
+      },
+    ]);
   }
 
-  function onPointerDown(e) {
-    // Only start a drag when the empty overlay is hit, not an existing box
-    if (e.target !== e.currentTarget) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const p = toImageCoords(e);
-    setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
-  }
-
-  function onPointerMove(e) {
-    if (!drag) return;
-    const p = toImageCoords(e);
-    setDrag({ ...drag, x1: p.x, y1: p.y });
-  }
-
-  function onPointerUp() {
-    if (!drag) return;
-    const box = {
-      x: Math.min(drag.x0, drag.x1),
-      y: Math.min(drag.y0, drag.y1),
-      width: Math.abs(drag.x1 - drag.x0),
-      height: Math.abs(drag.y1 - drag.y0),
-    };
-    if (box.width >= MIN_SIZE && box.height >= MIN_SIZE) {
-      setRegions((prev) => [
-        ...prev,
-        {
-          id: nextManualId.current++,
-          category: "manual",
-          box,
-          confidence: null,
-          source: "manual",
-          selected: true,
-        },
-      ]);
-    }
-    setDrag(null);
-  }
-
-  const selectedCount = regions.filter((r) => r.selected).length;
-
-  if (step === "upload") {
-    return (
-      <main className="app">
-        <h1>PrivyVision</h1>
-        <input
-          type="file"
-          accept="image/jpeg,image/png,video/mp4,video/quicktime"
-          onChange={(e) => setFile(e.target.files[0])}
-        />
-
-        <div className="controls">
-          {Object.keys(categories).map((c) => (
-            <label key={c}>
-              <input
-                type="checkbox"
-                checked={categories[c]}
-                onChange={(e) =>
-                  setCategories({ ...categories, [c]: e.target.checked })
-                }
-              />{" "}
-              {c === "face" ? "Faces" : "Number plates"}
-            </label>
-          ))}
-        </div>
-
-        <div className="controls">
-          {file?.type.startsWith("video") && (
-            <select value={videoMode} onChange={(e) => setVideoMode(e.target.value)}>
-              <option value="fast">Fast (tracking)</option>
-              <option value="quality">Best quality (every frame)</option>
-            </select>
-          )}
-          <select value={style} onChange={(e) => setStyle(e.target.value)}>
-            <option value="blur">Blur</option>
-            <option value="pixelate">Pixelate</option>
-            <option value="solid">Solid box</option>
-          </select>
-          <button className="primary" disabled={!file || busy} onClick={upload}>
-            {busy ? "Processing…" : "Upload and process"}
-          </button>
-        </div>
-
-        {busy && file?.type.startsWith("video") && (
-          <div style={{ marginTop: 16 }}>
-            <div className="progress">
-              <div className="progress-fill" style={{ width: `${progress * 100}%` }} />
-            </div>
-            <p className="muted">
-              {progress >= 1
-                ? "Finishing and encoding the video…"
-                : `Processing ${Math.round(progress * 100)}%`}
-            </p>
-          </div>
-        )}
-        {busy && !file?.type.startsWith("video") && (
-          <p className="muted">Processing…</p>
-        )}
-        {error && <p className="error">{error}</p>}
-      </main>
-    );
-  }
-
-  if (step === "review") {
-    return (
-      <main className="app">
-        <h1>Review regions</h1>
-
-        <div className="stage">
-          <img
-            src={previewUrl}
-            alt="Uploaded"
-            onLoad={(e) =>
-              setImgSize({ w: e.target.naturalWidth, h: e.target.naturalHeight })
-            }
-          />
-
-          {imgSize && (
-            <div
-              ref={overlayRef}
-              className="overlay"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-            >
-              {regions.map((r) => (
-                <div
-                  key={r.id}
-                  className={`box ${r.selected ? "on" : "off"}`}
-                  style={{
-                    left: `${(r.box.x / imgSize.w) * 100}%`,
-                    top: `${(r.box.y / imgSize.h) * 100}%`,
-                    width: `${(r.box.width / imgSize.w) * 100}%`,
-                    height: `${(r.box.height / imgSize.h) * 100}%`,
-                  }}
-                  onClick={() => toggle(r.id)}
-                >
-                  <span className="box-label">
-                    {r.category}
-                    {r.confidence != null && ` ${Math.round(r.confidence * 100)}%`}
-                  </span>
-                </div>
-              ))}
-
-              {drag && (
-                <div
-                  className="draft"
-                  style={{
-                    left: `${(Math.min(drag.x0, drag.x1) / imgSize.w) * 100}%`,
-                    top: `${(Math.min(drag.y0, drag.y1) / imgSize.h) * 100}%`,
-                    width: `${(Math.abs(drag.x1 - drag.x0) / imgSize.w) * 100}%`,
-                    height: `${(Math.abs(drag.y1 - drag.y0) / imgSize.h) * 100}%`,
-                  }}
-                />
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="controls">
-          <select value={style} onChange={(e) => setStyle(e.target.value)}>
-            <option value="blur">Blur</option>
-            <option value="pixelate">Pixelate</option>
-            <option value="solid">Solid box</option>
-          </select>
-          <button className="primary" disabled={selectedCount === 0 || busy} onClick={apply}>
-            {busy ? "Redacting…" : `Redact ${selectedCount} region${selectedCount === 1 ? "" : "s"}`}
-          </button>
-          <button onClick={reset}>Start over</button>
-        </div>
-        <p className="muted">
-          Click a box to include or skip it. Drag on empty space to add one.
-        </p>
-        {error && <p className="error">{error}</p>}
-      </main>
-    );
+  function toggleCategory(category, checked) {
+    setCategories((prev) => ({ ...prev, [category]: checked }));
   }
 
   return (
-    <main className="app">
-      <h1>{mediaType === "video" ? "Redacted video" : "Redacted"}</h1>
+    <div className="shell">
+      <Masthead step={step} />
 
-      {mediaType === "video" ? (
-        <video src={outputUrl} controls style={{ width: "100%" }} />
-      ) : (
-        <img src={outputUrl} alt="Redacted result" style={{ width: "100%" }} />
-      )}
+      <main className="page">
+        {step === "upload" && (
+          <UploadStep
+            file={file}
+            onFileChange={setFile}
+            categories={categories}
+            onToggleCategory={toggleCategory}
+            style={style}
+            onStyleChange={setStyle}
+            videoMode={videoMode}
+            onVideoModeChange={setVideoMode}
+            busy={busy}
+            progress={progress}
+            error={error}
+            onSubmit={upload}
+          />
+        )}
 
-      <p className="muted">
-        Files are deleted 5 minutes after you download them. If you don't download,
-        they're deleted 10 minutes after upload.
-      </p>
-      <div className="controls">
-        <a className="button" href={`${API}/jobs/${jobId}/download`}>
-          Download
-        </a>
-        <a href={`${API}/jobs/${jobId}/report`}>Report (JSON)</a>
-        <button onClick={reset}>Start over</button>
-      </div>
-    </main>
+        {step === "review" && (
+          <ReviewStep
+            previewUrl={previewUrl}
+            regions={regions}
+            selectedCount={selectedCount}
+            onToggle={toggle}
+            onAddBox={addBox}
+            style={style}
+            onStyleChange={setStyle}
+            busy={busy}
+            error={error}
+            onApply={apply}
+            onReset={reset}
+          />
+        )}
+
+        {step === "done" && (
+          <ResultStep
+            mediaType={mediaType}
+            outputUrl={outputUrl}
+            downloadUrl={`${API}/jobs/${jobId}/download`}
+            reportUrl={`${API}/jobs/${jobId}/report`}
+            style={style}
+            summary={summary}
+            onReset={reset}
+          />
+        )}
+      </main>
+    </div>
   );
 }

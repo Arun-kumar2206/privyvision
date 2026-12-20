@@ -1,0 +1,68 @@
+import { STYLE_LABELS } from "../constants";
+
+export default function ResultStep({
+  mediaType,
+  outputUrl,
+  downloadUrl,
+  reportUrl,
+  style,
+  summary,
+  onReset,
+}) {
+  const isVideo = mediaType === "video";
+
+  return (
+    <section className="split">
+      <div className="split-main">
+        <p className="micro">Step 03 · Result</p>
+        <h1 className="display">{isVideo ? "Redacted clip" : "Redacted photo"}</h1>
+
+        <div className="frame">
+          {isVideo ? (
+            <video src={outputUrl} controls />
+          ) : (
+            <img src={outputUrl} alt="Redacted result" />
+          )}
+        </div>
+      </div>
+
+      <aside className="split-side">
+        <dl className="facts">
+          <div>
+            <dt>Style</dt>
+            <dd>{STYLE_LABELS[style]}</dd>
+          </div>
+          <div>
+            <dt>Regions found</dt>
+            <dd className="tnum">{summary ? summary.found : "—"}</dd>
+          </div>
+          <div>
+            <dt>Regions redacted</dt>
+            <dd className="tnum">{summary ? summary.redacted : "—"}</dd>
+          </div>
+          <div>
+            <dt>Metadata</dt>
+            <dd>Removed</dd>
+          </div>
+        </dl>
+
+        <div className="action-stack">
+          <a className="button wide" href={downloadUrl}>
+            Download
+          </a>
+          <a className="link" href={reportUrl}>
+            Report (JSON)
+          </a>
+          <button className="link" onClick={onReset}>
+            Start over
+          </button>
+        </div>
+
+        <p className="field-note">
+          Files are deleted 5 minutes after you download them. If you don't
+          download, they're deleted 10 minutes after upload.
+        </p>
+      </aside>
+    </section>
+  );
+}
