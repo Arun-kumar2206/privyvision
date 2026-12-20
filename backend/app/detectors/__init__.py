@@ -15,7 +15,7 @@ SETTINGS = {
         "imgsz": 640,
     },
     "plate": {
-        "weights": Path("models/yolov8-license-plate.pt"),
+        "weights": Path("models/license-plate-finetune-v1l.pt"),
         "conf": 0.4,
         "imgsz": 1280,
         "aspect": (2.0, 5.5),

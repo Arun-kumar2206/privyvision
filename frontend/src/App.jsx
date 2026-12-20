@@ -19,6 +19,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [categories, setCategories] = useState({ face: true, plate: true });
   const [progress, setProgress] = useState(0);
+  const [videoMode, setVideoMode] = useState("fast");
 
   const overlayRef = useRef(null);
   const nextManualId = useRef(1000);
@@ -71,6 +72,12 @@ export default function App() {
 
   async function processVideo(id, chosen) {
     const params = new URLSearchParams({ categories: chosen.join(","), style });
+    if (videoMode === "fast"){
+      params.set("every_n", "10");
+      params.set("track", "true");
+    } else {
+      params.set("every_n", "1");
+    }
     const res = await fetch(`${API}/jobs/${id}/process-video?${params}`, {
       method: "POST",
     });
@@ -209,6 +216,12 @@ export default function App() {
         </div>
 
         <div className="controls">
+          {file?.type.startsWith("video") && (
+            <select value={videoMode} onChange={(e) => setVideoMode(e.target.value)}>
+              <option value="fast">Fast (tracking)</option>
+              <option value="quality">Best quality (every frame)</option>
+            </select>
+          )}
           <select value={style} onChange={(e) => setStyle(e.target.value)}>
             <option value="blur">Blur</option>
             <option value="pixelate">Pixelate</option>
