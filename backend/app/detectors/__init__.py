@@ -16,8 +16,8 @@ SETTINGS = {
     },
     "plate": {
         "weights": Path("models/license-plate-finetune-v1l.pt"),
-        "conf": 0.4,
-        "imgsz": 1280,
+        "conf": 0.3,
+        "imgsz": 640,
         "aspect": (2.0, 5.5),
         "min_side": 25,
     },
