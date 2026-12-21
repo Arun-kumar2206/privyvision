@@ -5,6 +5,7 @@ import Masthead from "./components/Masthead";
 import UploadStep from "./components/UploadStep";
 import ReviewStep from "./components/ReviewStep";
 import ResultStep from "./components/ResultStep";
+import VideoReview from "./VideoReview";
 
 export default function App() {
   const [step, setStep] = useState("upload"); // upload | review | done
@@ -21,6 +22,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
 
   const nextManualId = useRef(1000);
   const selectedCount = regions.filter((r) => r.selected).length;
@@ -32,7 +34,7 @@ export default function App() {
 
   // ⌘↵ / Ctrl↵ runs the redaction from the review screen
   useEffect(() => {
-    if (step !== "review") return;
+    if (step !== "review" || mediaType !== "image") return;
     function onKey(e) {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && selectedCount > 0 && !busy) {
         apply();
@@ -40,7 +42,7 @@ export default function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [step, selectedCount, busy, regions, style, jobId]);
+  }, [step, selectedCount, busy, regions, style, jobId, mediaType]);
 
   async function upload() {
     const chosen = Object.keys(categories).filter((c) => categories[c]);
@@ -110,9 +112,9 @@ export default function App() {
 
     setJobId(id);
     setMediaType("video");
-    setSummary(null);
+    setSourceUrl(`${API}/jobs/${id}/source`);
     setOutputUrl(`${API}/jobs/${id}/output?t=${Date.now()}`);
-    setStep("done");
+    setStep("review");
   }
 
   async function apply() {
@@ -148,6 +150,7 @@ export default function App() {
     setMediaType("image");
     setProgress(0);
     setError("");
+    setSourceUrl("");
   }
 
   function toggle(id) {
@@ -196,7 +199,16 @@ export default function App() {
           />
         )}
 
-        {step === "review" && (
+        {step === "review" && mediaType === "video" && (
+          <VideoReview
+            sourceUrl={sourceUrl}
+            outputUrl={outputUrl}
+            onContinue={() => setStep("done")}
+            onReset={reset}
+          />
+        )} 
+
+        {step === "review" && mediaType === "image" && (
           <ReviewStep
             previewUrl={previewUrl}
             regions={regions}

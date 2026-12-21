@@ -212,6 +212,15 @@ def get_output(job_id: str):
         raise HTTPException(404, "Output not found")
     return FileResponse(matches[0])
 
+@app.get("/jobs/{job_id}/source")
+def get_source(job_id: str):
+    if not job_id.isalnum():
+        raise HTTPException(404, "Source not found")
+    path = find_upload(job_id)
+    if path is None:
+        raise HTTPException(404, "Source not found")
+    return FileResponse(path)
+
 @app.get("/jobs/{job_id}/download")
 def download(job_id: str):
     if not job_id.isalnum():
