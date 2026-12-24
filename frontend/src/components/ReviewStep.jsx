@@ -209,7 +209,7 @@ export default function ReviewStep({
             <kbd>⌘↵</kbd>
           </button>
 
-          <button className="link" onClick={onReset}>
+          <button className="btn wide" onClick={onReset}>
             Start over
           </button>
           {error && <p className="error">{error}</p>}

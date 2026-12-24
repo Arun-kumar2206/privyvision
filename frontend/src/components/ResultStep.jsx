@@ -47,13 +47,13 @@ export default function ResultStep({
         </dl>
 
         <div className="action-stack">
-          <a className="button wide" href={downloadUrl}>
+          <a className="btn primary wide" href={downloadUrl}>
             Download
           </a>
-          <a className="link" href={reportUrl}>
+          <a className="btn wide" href={reportUrl}>
             Report (JSON)
           </a>
-          <button className="link" onClick={onReset}>
+          <button className="btn wide" onClick={onReset}>
             Start over
           </button>
         </div>

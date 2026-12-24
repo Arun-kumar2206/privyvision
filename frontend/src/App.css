@@ -744,3 +744,7 @@ legend {
     font-size: 0.8rem;
   }
 }
+
+.btn.wide {
+  width: 100%
+}
