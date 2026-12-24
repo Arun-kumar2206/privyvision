@@ -12,6 +12,7 @@ backend/uploads/
 backend/outputs/
 backend/reports/
 backend/jobs/
+backend/boxes/
 
 # Model weights (large binaries, document the download in the README instead)
 backend/models/*.pt

@@ -42,32 +42,34 @@ def _new_tracker():
     return cv2.legacy.TrackerCSRT_create()
 
 
-def redact_video(
+def detect_video(
     src: Path,
-    dst: Path,
     detect_frame,
-    style: str,
     every_n: int = 1,
     track: bool = False,
     on_progress=None,
 ) -> dict:
+    """
+    Run the models and record the boxes for every frame. Nothing is drawn here,
+    so the result can be rendered later with any style.
+    """
     cap = cv2.VideoCapture(str(src))
+    if not cap.isOpened():
+        raise ValueError("Could not open the video")
+
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
-    frame_no = 0
+    per_frame = []      # one list of {"category", "box"} per frame
     boxes = []
-    trackers = []
+    trackers = []       # (tracker, category) pairs
+    frame_no = 0
     detections_run = 0
-    boxes_applied = 0
 
     with tempfile.TemporaryDirectory() as tmp:
-        raw = Path(tmp) / "raw.mp4"
-        writer = cv2.VideoWriter(
-            str(raw), cv2.VideoWriter_fourcc(*"mp4v"), fps, (width, height)
-        )
+        sample = Path(tmp) / "frame.png"
 
         while True:
             ok, frame = cap.read()
@@ -75,59 +77,96 @@ def redact_video(
                 break
 
             if frame_no % every_n == 0:
-                # Detection frame: fresh boxes, and fresh trackers started on them
-                sample = Path(tmp) / "frame.png"
                 cv2.imwrite(str(sample), frame)
-                boxes = [d["box"] for d in detect_frame(sample)]
+                boxes = [
+                    {"category": d["category"], "box": d["box"]}
+                    for d in detect_frame(sample)
+                ]
                 detections_run += 1
 
                 trackers = []
                 if track:
-                    for b in boxes:
+                    for d in boxes:
+                        b = d["box"]
                         t = _new_tracker()
                         t.init(frame, (b["x"], b["y"], b["width"], b["height"]))
-                        trackers.append(t)
+                        trackers.append((t, d["category"]))
 
             elif track and trackers:
-                # Between detections: move each box with its tracker, drop lost ones
-                kept_boxes, kept_trackers = [], []
-                for t in trackers:
+                kept_boxes, kept = [], []
+                for t, category in trackers:
                     found, (x, y, w, h) = t.update(frame)
                     if found:
-                        kept_boxes.append(
-                            {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
-                        )
-                        kept_trackers.append(t)
-                boxes, trackers = kept_boxes, kept_trackers
+                        box = {"x": int(x), "y": int(y), "width": int(w), "height": int(h)}
+                        kept_boxes.append({"category": category, "box": box})
+                        kept.append((t, category))
+                boxes, trackers = kept_boxes, kept
 
-            boxes_applied += len(boxes)
-            writer.write(redact(frame, boxes, style) if boxes else frame)
+            per_frame.append(list(boxes))
             frame_no += 1
 
             if on_progress:
                 on_progress(frame_no, total)
 
-        cap.release()
-        writer.release()
-
-        subprocess.run(
-            [
-                "ffmpeg", "-y", "-loglevel", "error",
-                "-i", str(raw),
-                "-map_metadata", "-1",
-                "-an",
-                "-c:v", "libx264",
-                "-pix_fmt", "yuv420p",
-                "-movflags", "+faststart",
-                str(dst),
-            ],
-            check=True,
-        )
+    cap.release()
 
     return {
+        "fps": fps,
+        "width": width,
+        "height": height,
         "frames": frame_no,
         "detected_every": every_n,
         "detections_run": detections_run,
         "tracking": track,
-        "boxes_applied": boxes_applied,
+        "boxes": per_frame,
     }
+
+
+def render_video(
+    src: Path,
+    dst: Path,
+    per_frame: list[list[dict]],
+    style: str,
+    fps: float,
+    width: int,
+    height: int,
+) -> int:
+    """Draw the saved boxes onto every frame and pipe the frames straight into ffmpeg."""
+    cap = cv2.VideoCapture(str(src))
+    if not cap.isOpened():
+        raise ValueError("Could not open the video")
+
+    cmd = [
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-f", "rawvideo", "-pix_fmt", "bgr24",
+        "-s", f"{width}x{height}", "-r", str(fps),
+        "-i", "-",
+        "-map_metadata", "-1",
+        "-an",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        str(dst),
+    ]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+    frame_no = 0
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+
+            boxes = [d["box"] for d in per_frame[frame_no]] if frame_no < len(per_frame) else []
+            out = redact(frame, boxes, style) if boxes else frame
+            proc.stdin.write(out.tobytes())
+            frame_no += 1
+    finally:
+        cap.release()
+        proc.stdin.close()
+        ret = proc.wait()
+
+    if ret != 0:
+        raise subprocess.CalledProcessError(ret, cmd)
+    return frame_no

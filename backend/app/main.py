@@ -2,6 +2,7 @@ import uuid
 import cv2
 import subprocess
 import threading
+import json
 
 from pathlib import Path
 from typing import Literal
@@ -9,11 +10,11 @@ from fastapi import FastAPI, File, HTTPException, Query, UploadFile, BackgroundT
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
-from app.jobs import create_record, mark_downloaded, start_cleanup_thread, load_record, update_record
+from app.jobs import create_record, mark_downloaded, start_cleanup_thread, load_record, update_record, BOXES_DIR
 from pydantic import BaseModel
 from app.detectors import CATEGORIES, get_detector
 from app.redact import redact
-from app.video import check_length, redact_video
+from app.video import check_length, detect_video, render_video
 from app.report import REPORT_DIR, write_report
 
 
@@ -57,9 +58,7 @@ app.add_middleware(
 video_lock = threading.Lock()
 
 
-def run_video_job(
-    job_id: str, path: Path, wanted: list[str], style: str, every_n: int, track: bool
-):
+def run_video_job(job_id: str, path: Path, wanted: list[str], every_n: int, track: bool):
     with video_lock:
         update_record(job_id, status="processing", progress=0.0, message=None)
 
@@ -74,30 +73,10 @@ def run_video_job(
                 update_record(job_id, progress=round(done / total, 3))
 
         try:
-            dst = OUTPUT_DIR / f"{job_id}.mp4"
-            stats = redact_video(
-                path,
-                dst,
-                detect_frame,
-                style,
-                every_n=every_n,
-                track=track,
-                on_progress=on_progress,
+            result = detect_video(
+                path, detect_frame, every_n=every_n, track=track, on_progress=on_progress
             )
-            write_report(job_id, {
-                "media_type": "video",
-                "style": style,
-                "categories": wanted,
-                "summary": {
-                    "frames": stats["frames"],
-                    "detected_every": stats["detected_every"],
-                    "detections_run": stats["detections_run"],
-                    "tracking": stats["tracking"],
-                    "boxes_applied": stats["boxes_applied"],
-                },
-                "regions": [],
-                "note": "Per-frame boxes are not listed for video yet.",
-            })
+            (BOXES_DIR / f"{job_id}.json").write_text(json.dumps(result))
             update_record(job_id, status="done", progress=1.0)
         except Exception as err:
             update_record(job_id, status="failed", message=str(err))
@@ -237,7 +216,6 @@ def process_video(
     job_id: str,
     background: BackgroundTasks,
     categories: str = "face,plate",
-    style: Literal["blur", "pixelate", "solid"] = "blur",
     every_n: int = Query(1, ge=1, le=30),
     track: bool = False,
 ):
@@ -250,7 +228,7 @@ def process_video(
         raise HTTPException(400, "No valid categories selected")
 
     update_record(job_id, status="queued", progress=0.0, message=None)
-    background.add_task(run_video_job, job_id, path, wanted, style, every_n, track)
+    background.add_task(run_video_job, job_id, path, wanted, every_n, track)
     return {"job_id": job_id, "status": "queued"}
 
 @app.get("/jobs/{job_id}/report")
@@ -278,3 +256,36 @@ def job_status(job_id: str):
         "progress": record.get("progress", 0.0),
         "message": record.get("message"),
     }
+
+@app.post("/jobs/{job_id}/render-video")
+def render_job_video(job_id: str, style: Literal["blur", "pixelate", "solid"] = "blur"):
+    if not job_id.isalnum():
+        raise HTTPException(404, "Video job not found")
+    path = find_upload(job_id)
+    if path is None or path.suffix not in (".mp4", ".mov"):
+        raise HTTPException(404, "Video job not found")
+
+    boxes_path = BOXES_DIR / f"{job_id}.json"
+    if not boxes_path.exists():
+        raise HTTPException(409, "Video is still processing or has not been processed")
+
+    result = json.loads(boxes_path.read_text())
+    dst = OUTPUT_DIR / f"{job_id}.mp4"
+    render_video(
+        path, dst, result["boxes"], style,
+        fps=result["fps"], width=result["width"], height=result["height"],
+    )
+
+    write_report(job_id, {
+        "media_type": "video",
+        "style": style,
+        "summary": {
+            "frames": result["frames"],
+            "detected_every": result["detected_every"],
+            "detections_run": result["detections_run"],
+            "tracking": result["tracking"],
+        },
+        "regions": [],
+        "note": "Per-frame boxes are not listed for video yet.",
+    })
+    return {"job_id": job_id, "style": style, "frames": result["frames"]}

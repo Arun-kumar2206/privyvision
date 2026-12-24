@@ -7,12 +7,14 @@ from app.report import REPORT_DIR
 JOBS_DIR = Path("jobs")
 UPLOAD_DIR = Path("uploads")
 OUTPUT_DIR = Path("outputs")
+BOXES_DIR = Path("boxes")
 
 UNDOWNLOADED_TTL = 10 * 60  # seconds after upload
 DOWNLOADED_TTL = 5 * 60     # seconds after download
 SWEEP_EVERY = 30            # how often the cleanup thread checks
 
 JOBS_DIR.mkdir(exist_ok=True)
+BOXES_DIR.mkdir(exist_ok=True)
 
 
 def _record_path(job_id: str) -> Path:
@@ -65,7 +67,7 @@ def delete_job(job_id: str) -> None:
     files = (
         list(UPLOAD_DIR.glob(f"{job_id}.*"))
         + list(OUTPUT_DIR.glob(f"{job_id}.*"))
-        + [REPORT_DIR / f"{job_id}.json", _record_path(job_id)]
+        + [REPORT_DIR / f"{job_id}.json", BOXES_DIR / f"{job_id}.json", _record_path(job_id)]
     )
     for path in files:
         path.unlink(missing_ok=True)
