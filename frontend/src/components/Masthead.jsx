@@ -10,17 +10,18 @@ export default function Masthead({ step }) {
   return (
     <header className="masthead">
       <div className="wordmark">PrivyVision</div>
-      <ol className="crumbs" aria-label="Progress">
+      <ol className="steps" aria-label="Progress">
         {STEPS.map((s, i) => {
-          const state = i === current ? "current" : i < current ? "done" : "";
+          const state = i === current ? "current" : i < current ? "done" : "todo";
           return (
             <li
               key={s.id}
-              className={`crumb ${state}`}
+              className={`step ${state}`}
               aria-current={i === current ? "step" : undefined}
             >
-              <span className="crumb-num">0{i + 1}</span>
-              {s.label}
+              <span className="step-dot">{state === "done" ? "✓" : i + 1}</span>
+              <span className="step-label">{s.label}</span>
+              {i < STEPS.length - 1 && <span className="step-line" aria-hidden="true" />}
             </li>
           );
         })}

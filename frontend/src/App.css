@@ -645,3 +645,102 @@ legend {
 .btn:hover {
   opacity: 0.85;
 }
+
+/* Masthead and step indicator */
+.masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding: 1.25rem 0;
+  margin-bottom: 2rem;
+  border-bottom: 1px solid #e4e4e7;
+}
+
+.wordmark {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: #a1a1aa;
+}
+
+.step-dot {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1.5px solid #c4c4c9;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #fff;
+  transition: all 0.2s;
+}
+
+.step-label {
+  white-space: nowrap;
+}
+
+.step-line {
+  width: 48px;
+  height: 1.5px;
+  margin: 0 0.9rem;
+  background: #d4d4d8;
+  transition: background 0.2s;
+}
+
+/* Completed steps: filled dot, dark text, dark line leading onward */
+.step.done {
+  color: #1a1a1a;
+}
+
+.step.done .step-dot {
+  background: #1a1a1a;
+  border-color: #1a1a1a;
+  color: #fff;
+}
+
+.step.done .step-line {
+  background: #1a1a1a;
+}
+
+/* Current step: accent ring so the eye lands on it */
+.step.current {
+  color: #1a1a1a;
+  font-weight: 600;
+}
+
+.step.current .step-dot {
+  background: #c2410c;
+  border-color: #c2410c;
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(194, 65, 12, 0.15);
+}
+
+@media (max-width: 560px) {
+  .step-line {
+    width: 20px;
+    margin: 0 0.4rem;
+  }
+
+  .step-label {
+    font-size: 0.8rem;
+  }
+}
