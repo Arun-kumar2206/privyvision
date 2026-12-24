@@ -23,6 +23,7 @@ export default function App() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
+  const [rendering, setRendering] = useState(false)
 
   const nextManualId = useRef(1000);
   const selectedCount = regions.filter((r) => r.selected).length;
@@ -86,7 +87,7 @@ export default function App() {
   }
 
   async function processVideo(id, chosen) {
-    const params = new URLSearchParams({ categories: chosen.join(","), style });
+    const params = new URLSearchParams({ categories: chosen.join(",") });
     if (videoMode === "fast") {
       params.set("every_n", "10");
       params.set("track", "true");
@@ -99,7 +100,7 @@ export default function App() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail);
 
-    // Poll until the background job finishes
+    // Poll until detection finishes
     while (true) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       const statusRes = await fetch(`${API}/jobs/${id}/status`);
@@ -110,11 +111,37 @@ export default function App() {
       if (s.status === "done") break;
     }
 
+    // Detection saves boxes only, so render the first preview with the default style
+    setStyle("blur");
+    await renderVideo(id, "blur");
+
     setJobId(id);
     setMediaType("video");
     setSourceUrl(`${API}/jobs/${id}/source`);
-    setOutputUrl(`${API}/jobs/${id}/output?t=${Date.now()}`);
     setStep("review");
+  }
+
+  async function renderVideo(id, newStyle) {
+    const res = await fetch(
+      `${API}/jobs/${id}/render-video?style=${newStyle}`,
+      { method: "POST" }
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail);
+    setOutputUrl(`${API}/jobs/${id}/output?t=${Date.now()}`);
+  }
+
+  async function changeVideoStyle(newStyle) {
+    setStyle(newStyle);
+    setRendering(true);
+    setError("");
+    try {
+      await renderVideo(jobId, newStyle);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRendering(false);
+    }
   }
 
   async function apply() {
@@ -151,6 +178,7 @@ export default function App() {
     setProgress(0);
     setError("");
     setSourceUrl("");
+    setRendering(false);
   }
 
   function toggle(id) {
@@ -188,8 +216,6 @@ export default function App() {
             onFileChange={setFile}
             categories={categories}
             onToggleCategory={toggleCategory}
-            style={style}
-            onStyleChange={setStyle}
             videoMode={videoMode}
             onVideoModeChange={setVideoMode}
             busy={busy}
@@ -203,6 +229,10 @@ export default function App() {
           <VideoReview
             sourceUrl={sourceUrl}
             outputUrl={outputUrl}
+            redactStyle={style}
+            onRedactStyleChange={changeVideoStyle}
+            rendering={rendering}
+            error={error}
             onContinue={() => setStep("done")}
             onReset={reset}
           />

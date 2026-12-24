@@ -10,8 +10,6 @@ export default function UploadStep({
   onFileChange,
   categories,
   onToggleCategory,
-  style,
-  onStyleChange,
   videoMode,
   onVideoModeChange,
   busy,
@@ -89,22 +87,6 @@ export default function UploadStep({
               <span>{CATEGORY_LABELS[c]}</span>
             </label>
           ))}
-        </fieldset>
-
-        <fieldset>
-          <legend className="micro">Redaction</legend>
-          <div className="seg">
-            {STYLE_OPTIONS.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                aria-pressed={style === o.value}
-                onClick={() => onStyleChange(o.value)}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
         </fieldset>
 
         {isVideo && (
