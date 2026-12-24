@@ -1,12 +1,9 @@
 import { useRef, useState } from "react";
-import {
-  MIN_SIZE,
-  REGION_LABELS,
-  STYLE_OPTIONS,
-} from "../constants";
+import { MIN_SIZE, REGION_LABELS, STYLE_OPTIONS } from "../constants";
 
 export default function ReviewStep({
   previewUrl,
+  redactedUrl,
   regions,
   selectedCount,
   onToggle,
@@ -61,6 +58,7 @@ export default function ReviewStep({
   }
 
   const count = selectedCount;
+  const styleLabel = STYLE_OPTIONS.find((o) => o.value === style)?.label ?? style;
 
   return (
     <section className="split">
@@ -68,62 +66,80 @@ export default function ReviewStep({
         <p className="micro">Step 02 · Review</p>
         <h1 className="display">Check what was found</h1>
 
-        <div className="stage">
-          <img
-            src={previewUrl}
-            alt="Uploaded"
-            onLoad={(e) =>
-              setImgSize({ w: e.target.naturalWidth, h: e.target.naturalHeight })
-            }
-          />
+        <div className="compare">
+          <figure>
+            <figcaption className="muted">Detected regions</figcaption>
+            <div className="stage">
+              <img
+                src={previewUrl}
+                alt="Uploaded"
+                onLoad={(e) =>
+                  setImgSize({ w: e.target.naturalWidth, h: e.target.naturalHeight })
+                }
+              />
 
-          {imgSize && (
-            <div
-              ref={overlayRef}
-              className="overlay"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-            >
-              {regions.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={`box ${r.selected ? "on" : "off"} ${
-                    hoveredId === r.id ? "hover" : ""
-                  }`}
-                  style={{
-                    left: `${(r.box.x / imgSize.w) * 100}%`,
-                    top: `${(r.box.y / imgSize.h) * 100}%`,
-                    width: `${(r.box.width / imgSize.w) * 100}%`,
-                    height: `${(r.box.height / imgSize.h) * 100}%`,
-                  }}
-                  onClick={() => onToggle(r.id)}
-                  onMouseEnter={() => setHoveredId(r.id)}
-                  onMouseLeave={() => setHoveredId(null)}
-                  aria-pressed={r.selected}
-                  aria-label={`${REGION_LABELS[r.category] ?? r.category} region`}
-                >
-                  <span className="box-tag">
-                    {REGION_LABELS[r.category] ?? r.category}
-                    {r.confidence != null && ` ${Math.round(r.confidence * 100)}%`}
-                  </span>
-                </button>
-              ))}
-
-              {drag && (
+              {imgSize && (
                 <div
-                  className="draft"
-                  style={{
-                    left: `${(Math.min(drag.x0, drag.x1) / imgSize.w) * 100}%`,
-                    top: `${(Math.min(drag.y0, drag.y1) / imgSize.h) * 100}%`,
-                    width: `${(Math.abs(drag.x1 - drag.x0) / imgSize.w) * 100}%`,
-                    height: `${(Math.abs(drag.y1 - drag.y0) / imgSize.h) * 100}%`,
-                  }}
-                />
+                  ref={overlayRef}
+                  className="overlay"
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                >
+                  {regions.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      className={`box ${r.selected ? "on" : "off"} ${
+                        hoveredId === r.id ? "hover" : ""
+                      }`}
+                      style={{
+                        left: `${(r.box.x / imgSize.w) * 100}%`,
+                        top: `${(r.box.y / imgSize.h) * 100}%`,
+                        width: `${(r.box.width / imgSize.w) * 100}%`,
+                        height: `${(r.box.height / imgSize.h) * 100}%`,
+                      }}
+                      onClick={() => onToggle(r.id)}
+                      onMouseEnter={() => setHoveredId(r.id)}
+                      onMouseLeave={() => setHoveredId(null)}
+                      aria-pressed={r.selected}
+                      aria-label={`${REGION_LABELS[r.category] ?? r.category} region`}
+                    >
+                      <span className="box-tag">
+                        {REGION_LABELS[r.category] ?? r.category}
+                        {r.confidence != null && ` ${Math.round(r.confidence * 100)}%`}
+                      </span>
+                    </button>
+                  ))}
+
+                  {drag && (
+                    <div
+                      className="draft"
+                      style={{
+                        left: `${(Math.min(drag.x0, drag.x1) / imgSize.w) * 100}%`,
+                        top: `${(Math.min(drag.y0, drag.y1) / imgSize.h) * 100}%`,
+                        width: `${(Math.abs(drag.x1 - drag.x0) / imgSize.w) * 100}%`,
+                        height: `${(Math.abs(drag.y1 - drag.y0) / imgSize.h) * 100}%`,
+                      }}
+                    />
+                  )}
+                </div>
               )}
             </div>
-          )}
+          </figure>
+
+          <figure>
+            <figcaption className="muted">Redacted ({styleLabel})</figcaption>
+            <div className="stage">
+              {redactedUrl ? (
+                <img src={redactedUrl} alt="Redacted preview" />
+              ) : (
+                <p className="muted" style={{ padding: "2rem", lineHeight: 1.5 }}>
+                  Preparing preview…
+                </p>
+              )}
+            </div>
+          </figure>
         </div>
 
         <p className="hint">
@@ -189,11 +205,7 @@ export default function ReviewStep({
             disabled={count === 0 || busy}
             onClick={onApply}
           >
-            <span>
-              {busy
-                ? "Redacting…"
-                : `Redact ${count} region${count === 1 ? "" : "s"}`}
-            </span>
+            <span>{busy ? "Preparing download…" : "Continue to download"}</span>
             <kbd>⌘↵</kbd>
           </button>
 

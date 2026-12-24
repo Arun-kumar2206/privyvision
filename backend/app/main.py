@@ -6,7 +6,7 @@ import json
 
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile, BackgroundTasks
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile, BackgroundTasks, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
@@ -180,6 +180,27 @@ def apply(job_id: str, req: ApplyRequest):
         "summary": {"found": len(req.regions), "redacted": len(selected)},
     })
     return {"job_id": job_id, "redacted_regions": len(selected)}
+
+@app.post("/jobs/{job_id}/preview")
+def preview(job_id: str, req: ApplyRequest):
+    path = find_upload(job_id)
+    if path is None:
+        raise HTTPException(404, "Job not found")
+
+    image = cv2.imread(str(path))
+    if image is None:
+        raise HTTPException(500, "Could not read the image")
+
+    selected = [r.box.model_dump() for r in req.regions if r.selected]
+    result = redact(image, selected, req.style)
+
+    # imencode writes pixels only, so the preview carries no metadata either
+    ok, buf = cv2.imencode(path.suffix, result)
+    if not ok:
+        raise HTTPException(500, "Could not encode the preview")
+
+    media = "image/png" if path.suffix == ".png" else "image/jpeg"
+    return Response(content=buf.tobytes(), media_type=media)
 
 
 @app.get("/jobs/{job_id}/output")

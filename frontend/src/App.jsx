@@ -24,6 +24,10 @@ export default function App() {
   const [error, setError] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [rendering, setRendering] = useState(false)
+  const [redactedPreviewUrl, setRedactedPreviewUrl] = useState("");
+
+  const redactedUrlRef = useRef("");
+  const previewSeq = useRef(0);
 
   const nextManualId = useRef(1000);
   const selectedCount = regions.filter((r) => r.selected).length;
@@ -44,6 +48,36 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [step, selectedCount, busy, regions, style, jobId, mediaType]);
+
+  // Ask the server for a fresh preview whenever the boxes or style change.
+  // Changes within 150 ms are merged into one request.
+  useEffect(() => {
+    if (step !== "review" || mediaType !== "image" || !jobId) return;
+
+    const seq = ++previewSeq.current;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API}/jobs/${jobId}/preview`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ style, regions }),
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        // Drop the response if a newer request has started since this one
+        if (seq !== previewSeq.current) return;
+
+        const url = URL.createObjectURL(blob);
+        if (redactedUrlRef.current) URL.revokeObjectURL(redactedUrlRef.current);
+        redactedUrlRef.current = url;
+        setRedactedPreviewUrl(url);
+      } catch {
+        // Keep the last preview if a request fails
+      }
+    }, 150);
+
+    return () => clearTimeout(timer);
+  }, [step, mediaType, jobId, style, regions]);
 
   async function upload() {
     const chosen = Object.keys(categories).filter((c) => categories[c]);
@@ -179,6 +213,12 @@ export default function App() {
     setError("");
     setSourceUrl("");
     setRendering(false);
+    
+    if (redactedUrlRef.current) {
+      URL.revokeObjectURL(redactedUrlRef.current);
+      redactedUrlRef.current = "";
+    }
+    setRedactedPreviewUrl("");
   }
 
   function toggle(id) {
@@ -251,6 +291,7 @@ export default function App() {
             error={error}
             onApply={apply}
             onReset={reset}
+            redactedUrl={redactedPreviewUrl}
           />
         )}
 
