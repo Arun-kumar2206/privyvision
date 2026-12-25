@@ -10,7 +10,6 @@ frontend/dist/
 # PrivyVision data (generated at runtime, never commit)
 backend/uploads/
 backend/outputs/
-backend/reports/
 backend/jobs/
 backend/boxes/
 

@@ -15,7 +15,6 @@ from pydantic import BaseModel
 from app.detectors import CATEGORIES, get_detector
 from app.redact import redact
 from app.video import check_length, detect_video, render_video
-from app.report import REPORT_DIR, write_report
 
 
 def find_upload(job_id: str) -> Path | None:
@@ -163,22 +162,6 @@ def apply(job_id: str, req: ApplyRequest):
     result = redact(image, selected, req.style)
     cv2.imwrite(str(OUTPUT_DIR / f"{job_id}{path.suffix}"), result)
 
-    write_report(job_id, {
-        "media_type": "image",
-        "style": req.style,
-        "regions": [
-            {
-                "id": r.id,
-                "category": r.category,
-                "source": r.source,
-                "confidence": r.confidence,
-                "box": r.box.model_dump(),
-                "redacted": r.selected,
-            }
-            for r in req.regions
-        ],
-        "summary": {"found": len(req.regions), "redacted": len(selected)},
-    })
     return {"job_id": job_id, "redacted_regions": len(selected)}
 
 @app.post("/jobs/{job_id}/preview")
@@ -252,18 +235,6 @@ def process_video(
     background.add_task(run_video_job, job_id, path, wanted, every_n, track)
     return {"job_id": job_id, "status": "queued"}
 
-@app.get("/jobs/{job_id}/report")
-def get_report(job_id: str):
-    if not job_id.isalnum():
-        raise HTTPException(404, "Report not found")
-    path = REPORT_DIR / f"{job_id}.json"
-    if not path.exists():
-        raise HTTPException(404, "Report not found")
-
-    # Downloading the report counts as a download for the cleanup timer
-    mark_downloaded(job_id)
-    return FileResponse(path, filename=f"report-{job_id}.json", media_type="application/json")
-
 @app.get("/jobs/{job_id}/status")
 def job_status(job_id: str):
     if not job_id.isalnum():
@@ -297,16 +268,4 @@ def render_job_video(job_id: str, style: Literal["blur", "pixelate", "solid"] = 
         fps=result["fps"], width=result["width"], height=result["height"],
     )
 
-    write_report(job_id, {
-        "media_type": "video",
-        "style": style,
-        "summary": {
-            "frames": result["frames"],
-            "detected_every": result["detected_every"],
-            "detections_run": result["detections_run"],
-            "tracking": result["tracking"],
-        },
-        "regions": [],
-        "note": "Per-frame boxes are not listed for video yet.",
-    })
     return {"job_id": job_id, "style": style, "frames": result["frames"]}

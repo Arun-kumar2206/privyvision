@@ -4,7 +4,6 @@ export default function ResultStep({
   mediaType,
   outputUrl,
   downloadUrl,
-  reportUrl,
   style,
   summary,
   onReset,
@@ -49,9 +48,6 @@ export default function ResultStep({
         <div className="action-stack">
           <a className="btn primary wide" href={downloadUrl}>
             Download
-          </a>
-          <a className="btn wide" href={reportUrl}>
-            Report (JSON)
           </a>
           <button className="btn wide" onClick={onReset}>
             Start over

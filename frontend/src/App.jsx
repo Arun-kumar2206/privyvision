@@ -300,7 +300,6 @@ export default function App() {
             mediaType={mediaType}
             outputUrl={outputUrl}
             downloadUrl={`${API}/jobs/${jobId}/download`}
-            reportUrl={`${API}/jobs/${jobId}/report`}
             style={style}
             summary={summary}
             onReset={reset}
