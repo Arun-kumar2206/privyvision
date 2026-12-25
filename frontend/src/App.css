@@ -748,3 +748,8 @@ legend {
 .btn.wide {
   width: 100%
 }
+
+.camera-btn {
+  margin-top: 0.75rem;
+  cursor: pointer;
+}

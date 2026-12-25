@@ -51,6 +51,31 @@ export default function UploadStep({
           )}
         </label>
 
+        <input
+          id="camera-photo"
+          type="file"
+          accept="image/*"
+          capture
+          className="visually-hidden"
+          onChange={(e) => onFileChange(e.target.files[0] ?? null)}
+        />
+        <input
+          id="camera-video"
+          type="file"
+          accept="video/*"
+          capture
+          className="visually-hidden"
+          onChange={(e) => onFileChange(e.target.files[0] ?? null)}
+        />
+        <div className="controls">
+          <label htmlFor="camera-photo" className="btn camera-btn">
+            Take photo
+          </label>
+          <label htmlFor="camera-video" className="btn camera-btn">
+            Record video
+          </label>
+        </div>
+
         {busy && isVideo && (
           <div className="status" aria-live="polite">
             <div className="bar">
