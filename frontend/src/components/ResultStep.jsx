@@ -31,18 +31,42 @@ export default function ResultStep({
             <dt>Style</dt>
             <dd>{STYLE_LABELS[style]}</dd>
           </div>
-          <div>
-            <dt>Regions found</dt>
-            <dd className="tnum">{summary ? summary.found : "—"}</dd>
-          </div>
-          <div>
-            <dt>Regions redacted</dt>
-            <dd className="tnum">{summary ? summary.redacted : "—"}</dd>
-          </div>
+          {summary && isVideo && (
+            <>
+              <div>
+                <dt>Frames</dt>
+                <dd className="tnum">{summary.frames}</dd>
+              </div>
+              <div>
+                <dt>Detection</dt>
+                <dd>{summary.speed}</dd>
+              </div>
+            </>
+          )}
+
+          {summary && !isVideo && (
+            <>
+              <div>
+                <dt>Regions found</dt>
+                <dd className="tnum">{summary.found}</dd>
+              </div>
+              <div>
+                <dt>Regions redacted</dt>
+                <dd className="tnum">{summary.redacted}</dd>
+              </div>
+            </>
+          )}
+
           <div>
             <dt>Metadata</dt>
             <dd>Removed</dd>
           </div>
+          {isVideo && (
+            <div>
+              <dt>Audio</dt>
+              <dd>Removed</dd>
+            </div>
+          )}
         </dl>
 
         <div className="action-stack">

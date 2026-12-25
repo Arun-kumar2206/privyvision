@@ -147,7 +147,14 @@ export default function App() {
 
     // Detection saves boxes only, so render the first preview with the default style
     setStyle("blur");
-    await renderVideo(id, "blur");
+    const rendered = await renderVideo(id, "blur");
+    setSummary({
+      frames: rendered.frames,
+      speed:
+        videoMode === "fast"
+          ? "Fast (every 10th frame, tracked)"
+          : "Best quality (every frame)",
+    });
 
     setJobId(id);
     setMediaType("video");
@@ -163,6 +170,7 @@ export default function App() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail);
     setOutputUrl(`${API}/jobs/${id}/output?t=${Date.now()}`);
+    return data;
   }
 
   async function changeVideoStyle(newStyle) {
