@@ -84,11 +84,11 @@ export default function App() {
 
     // Restore the last upload if the page was reloaded, for example after the camera app closes
   useEffect(() => {
-    const saved = sessionStorage.getItem(PENDING_KEY);
+    const saved = localStorage.getItem(PENDING_KEY);
     if (saved) setFile(JSON.parse(saved));
   }, []);
 
-    // Upload as soon as a file is chosen, so the capture is stored on the server right away
+  // Upload as soon as a file is chosen, so the capture is stored on the server right away
   async function handlePick(picked) {
     setError("");
     if (!picked) {
@@ -96,7 +96,6 @@ export default function App() {
       return;
     }
 
-    setBusy(true);
     try {
       const form = new FormData();
       form.append("file", picked);
@@ -110,17 +109,15 @@ export default function App() {
         name: picked.name,
         size: picked.size,
       };
-      sessionStorage.setItem(PENDING_KEY, JSON.stringify(saved));
+      localStorage.setItem(PENDING_KEY, JSON.stringify(saved));
       setFile(saved);
     } catch (err) {
       setFile(null);
       setError(err.message);
-    } finally {
-      setBusy(false);
     }
   }
 
-    async function upload() {
+  async function upload() {
     const chosen = Object.keys(categories).filter((c) => categories[c]);
     if (chosen.length === 0) {
       setError("Choose at least one category");
@@ -269,7 +266,7 @@ export default function App() {
     }
     setRedactedPreviewUrl("");
 
-    sessionStorage.removeItem(PENDING_KEY)
+    localStorage.removeItem(PENDING_KEY)
   }
 
   function toggle(id) {
