@@ -16,6 +16,7 @@ export default function UploadStep({
   progress,
   error,
   onSubmit,
+  onRemove,
 }) {
   const isVideo = file?.type.startsWith("video");
   const activeMode = VIDEO_MODES.find((m) => m.value === videoMode);
@@ -50,6 +51,12 @@ export default function UploadStep({
             </>
           )}
         </label>
+
+        {file && (
+          <button type="button" className="remove-file" onClick={onRemove}>
+            Remove this file
+          </button>
+        )}
 
         <input
           id="camera-photo"
