@@ -7,6 +7,9 @@ import ReviewStep from "./components/ReviewStep";
 import ResultStep from "./components/ResultStep";
 import VideoReview from "./VideoReview";
 
+
+const PENDING_KEY = "privyvision-pending";
+
 export default function App() {
   const [step, setStep] = useState("upload"); // upload | review | done
   const [file, setFile] = useState(null);
@@ -79,10 +82,52 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [step, mediaType, jobId, style, regions]);
 
-  async function upload() {
+    // Restore the last upload if the page was reloaded, for example after the camera app closes
+  useEffect(() => {
+    const saved = sessionStorage.getItem(PENDING_KEY);
+    if (saved) setFile(JSON.parse(saved));
+  }, []);
+
+    // Upload as soon as a file is chosen, so the capture is stored on the server right away
+  async function handlePick(picked) {
+    setError("");
+    if (!picked) {
+      setFile(null);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append("file", picked);
+      const res = await fetch(`${API}/jobs`, { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
+
+      const saved = {
+        job_id: data.job_id,
+        type: data.type,
+        name: picked.name,
+        size: picked.size,
+      };
+      sessionStorage.setItem(PENDING_KEY, JSON.stringify(saved));
+      setFile(saved);
+    } catch (err) {
+      setFile(null);
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+    async function upload() {
     const chosen = Object.keys(categories).filter((c) => categories[c]);
     if (chosen.length === 0) {
       setError("Choose at least one category");
+      return;
+    }
+    if (!file?.job_id) {
+      setError("Choose a file first");
       return;
     }
 
@@ -90,28 +135,24 @@ export default function App() {
     setProgress(0);
     setError("");
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch(`${API}/jobs`, { method: "POST", body: form });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail);
+      const id = file.job_id;
 
-      if (data.type === "video") {
-        await processVideo(data.job_id, chosen);
+      if (file.type === "video") {
+        await processVideo(id, chosen);
         return;
       }
 
       const det = await fetch(
-        `${API}/jobs/${data.job_id}/detect?categories=${chosen.join(",")}`,
+        `${API}/jobs/${id}/detect?categories=${chosen.join(",")}`,
         { method: "POST" }
       );
       const result = await det.json();
       if (!det.ok) throw new Error(result.detail);
 
-      setJobId(data.job_id);
+      setJobId(id);
       setMediaType("image");
       setRegions(result.detections.map((d) => ({ ...d, selected: true })));
-      setPreviewUrl(URL.createObjectURL(file));
+      setPreviewUrl(`${API}/jobs/${id}/source`);
       setStep("review");
     } catch (err) {
       setError(err.message);
@@ -227,6 +268,8 @@ export default function App() {
       redactedUrlRef.current = "";
     }
     setRedactedPreviewUrl("");
+
+    sessionStorage.removeItem(PENDING_KEY)
   }
 
   function toggle(id) {
@@ -261,7 +304,7 @@ export default function App() {
         {step === "upload" && (
           <UploadStep
             file={file}
-            onFileChange={setFile}
+            onFileChange={handlePick}
             categories={categories}
             onToggleCategory={toggleCategory}
             videoMode={videoMode}
