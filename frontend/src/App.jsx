@@ -117,6 +117,15 @@ export default function App() {
     }
   }
 
+  // Removes the saved upload from this browser and from the server
+  async function removePending() {
+    if (file?.job_id) {
+      await fetch(`${API}/jobs/${file.job_id}`, { method: "DELETE" }).catch(() => {});
+    }
+    localStorage.removeItem(PENDING_KEY);
+    setFile(null);
+  }
+
   async function upload() {
     const chosen = Object.keys(categories).filter((c) => categories[c]);
     if (chosen.length === 0) {
@@ -310,6 +319,7 @@ export default function App() {
             progress={progress}
             error={error}
             onSubmit={upload}
+            onRemove={removePending}
           />
         )}
 

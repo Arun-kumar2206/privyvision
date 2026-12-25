@@ -10,7 +10,7 @@ from fastapi import FastAPI, File, HTTPException, Query, UploadFile, BackgroundT
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
-from app.jobs import create_record, mark_downloaded, start_cleanup_thread, load_record, update_record, BOXES_DIR
+from app.jobs import create_record, mark_downloaded, start_cleanup_thread, load_record, update_record, BOXES_DIR, delete_job
 from pydantic import BaseModel
 from app.detectors import CATEGORIES, get_detector
 from app.redact import redact
@@ -269,3 +269,17 @@ def render_job_video(job_id: str, style: Literal["blur", "pixelate", "solid"] = 
     )
 
     return {"job_id": job_id, "style": style, "frames": result["frames"]}
+
+@app.delete("/jobs/{job_id}")
+def remove_job(job_id: str):
+    if not job_id.isalnum():
+        raise HTTPException(404, "Job not found")
+    record = load_record(job_id)
+    if record is None:
+        raise HTTPException(404, "Job not found")
+    # Don't delete a job while the background worker is still using its files
+    if record.get("status") in ("queued", "processing"):
+        raise HTTPException(409, "Job is still processing")
+
+    delete_job(job_id)
+    return {"job_id": job_id, "deleted": True}
