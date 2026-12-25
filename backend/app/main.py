@@ -48,7 +48,7 @@ app = FastAPI(title="PrivyVision", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origin_regex=r"http://(localhost|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+):5173",
     allow_methods=["*"],
     allow_headers=["*"],
 )

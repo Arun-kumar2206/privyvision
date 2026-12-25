@@ -1,4 +1,6 @@
-export const API = "http://localhost:8000";
+// Uses the same host the page was loaded from, so the app works on
+// localhost on the laptop and on the laptop's IP address from the phone.
+export const API = `http://${window.location.hostname}:8000`;
 export const MIN_SIZE = 8; // ignore accidental drags smaller than 8 px
 
 export const CATEGORY_LABELS = { face: "Faces", plate: "Number plates" };
