@@ -4,6 +4,7 @@ import subprocess
 import threading
 import json
 
+from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile, BackgroundTasks, Response
@@ -286,3 +287,9 @@ def remove_job(job_id: str):
 
     delete_job(job_id)
     return {"job_id": job_id, "deleted": True}
+
+# Serve the built React app from the same address as the API.
+# Keep this at the very end of the file, after every API route.
+STATIC_DIR = Path("static")
+if STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="frontend")

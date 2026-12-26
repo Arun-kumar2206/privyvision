@@ -35,11 +35,19 @@ def check_length(path: Path) -> dict:
     return info
 
 
+# Tried in order; the first one this OpenCV build provides is used.
+# The Mac build has CSRT and KCF. The Linux container build has MIL.
+TRACKER_FACTORIES = ["TrackerCSRT_create", "TrackerKCF_create", "TrackerMIL_create"]
+
+
 def _new_tracker():
-    # CSRT is in the main module on newer OpenCV, and under "legacy" on some builds
-    if hasattr(cv2, "TrackerCSRT_create"):
-        return cv2.TrackerCSRT_create()
-    return cv2.legacy.TrackerCSRT_create()
+    for name in TRACKER_FACTORIES:
+        factory = getattr(cv2, name, None)
+        if factory is None and hasattr(cv2, "legacy"):
+            factory = getattr(cv2.legacy, name, None)
+        if factory is not None:
+            return factory()
+    raise RuntimeError("This OpenCV build has no usable object tracker")
 
 
 def detect_video(
