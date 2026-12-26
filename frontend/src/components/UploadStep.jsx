@@ -17,9 +17,16 @@ export default function UploadStep({
   error,
   onSubmit,
   onRemove,
+  onOpenWebcam,
 }) {
   const isVideo = file?.type.startsWith("video");
   const activeMode = VIDEO_MODES.find((m) => m.value === videoMode);
+
+  // Webcam needs a secure origin, so it works on localhost but not over a plain IP address
+  const canUseWebcam =
+    typeof window !== "undefined" &&
+    window.isSecureContext &&
+    !!navigator.mediaDevices?.getUserMedia;
 
   return (
     <section className="split">
@@ -58,30 +65,40 @@ export default function UploadStep({
           </button>
         )}
 
-        <input
-          id="camera-photo"
-          type="file"
-          accept="image/*"
-          capture
-          className="visually-hidden"
-          onChange={(e) => onFileChange(e.target.files[0] ?? null)}
-        />
-        <input
-          id="camera-video"
-          type="file"
-          accept="video/*"
-          capture
-          className="visually-hidden"
-          onChange={(e) => onFileChange(e.target.files[0] ?? null)}
-        />
-        <div className="controls">
-          <label htmlFor="camera-photo" className="btn camera-btn">
-            Take photo
-          </label>
-          <label htmlFor="camera-video" className="btn camera-btn">
-            Record video
-          </label>
-        </div>
+        {canUseWebcam ? (
+          <div className="controls">
+            <button type="button" className="btn camera-btn" onClick={onOpenWebcam}>
+              Use webcam
+            </button>
+          </div>
+        ) : (
+          <>
+            <input
+              id="camera-photo"
+              type="file"
+              accept="image/*"
+              capture
+              className="visually-hidden"
+              onChange={(e) => onFileChange(e.target.files[0] ?? null)}
+            />
+            <input
+              id="camera-video"
+              type="file"
+              accept="video/*"
+              capture
+              className="visually-hidden"
+              onChange={(e) => onFileChange(e.target.files[0] ?? null)}
+            />
+            <div className="controls">
+              <label htmlFor="camera-photo" className="btn camera-btn">
+                Take photo
+              </label>
+              <label htmlFor="camera-video" className="btn camera-btn">
+                Record video
+              </label>
+            </div>
+          </>
+        )}
 
         {busy && isVideo && (
           <div className="status" aria-live="polite">

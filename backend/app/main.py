@@ -34,6 +34,7 @@ ALLOWED_TYPES = {
     "image/png": ".png",
     "video/mp4": ".mp4",
     "video/quicktime": ".mov",
+    "video/webm": ".webm",
 }
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
@@ -86,11 +87,13 @@ def health():
 
 @app.post("/jobs")
 async def create_job(file: UploadFile = File(...)):
-    ext = ALLOWED_TYPES.get(file.content_type)
+    # Browsers may add codec details, e.g. "video/webm;codecs=vp9". Keep only the type.
+    base_type = (file.content_type or "").split(";")[0].strip()
+    ext = ALLOWED_TYPES.get(base_type)
     if ext is None:
         raise HTTPException(400, "Only JPEG, PNG, MP4 and MOV files are supported")
 
-    is_video = ext in (".mp4", ".mov")
+    is_video = ext in (".mp4", ".mov", ".webm")
     data = await file.read()
     limit = MAX_VIDEO_BYTES if is_video else MAX_IMAGE_BYTES
     if len(data) > limit:
@@ -224,7 +227,7 @@ def process_video(
     track: bool = False,
 ):
     path = find_upload(job_id)
-    if path is None or path.suffix not in (".mp4", ".mov"):
+    if path is None or path.suffix not in (".mp4", ".mov", ".webm"):
         raise HTTPException(404, "Video job not found")
 
     wanted = [c for c in categories.split(",") if c in CATEGORIES]
@@ -254,7 +257,7 @@ def render_job_video(job_id: str, style: Literal["blur", "pixelate", "solid"] = 
     if not job_id.isalnum():
         raise HTTPException(404, "Video job not found")
     path = find_upload(job_id)
-    if path is None or path.suffix not in (".mp4", ".mov"):
+    if path is None or path.suffix not in (".mp4", ".mov", ".webm"):
         raise HTTPException(404, "Video job not found")
 
     boxes_path = BOXES_DIR / f"{job_id}.json"

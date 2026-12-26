@@ -5,6 +5,7 @@ import Masthead from "./components/Masthead";
 import UploadStep from "./components/UploadStep";
 import ReviewStep from "./components/ReviewStep";
 import ResultStep from "./components/ResultStep";
+import WebcamCapture from "./components/WebcamCapture";
 import VideoReview from "./VideoReview";
 
 
@@ -28,6 +29,7 @@ export default function App() {
   const [sourceUrl, setSourceUrl] = useState("");
   const [rendering, setRendering] = useState(false)
   const [redactedPreviewUrl, setRedactedPreviewUrl] = useState("");
+  const [webcamOpen, setWebcamOpen] = useState(false);
 
   const redactedUrlRef = useRef("");
   const previewSeq = useRef(0);
@@ -320,6 +322,17 @@ export default function App() {
             error={error}
             onSubmit={upload}
             onRemove={removePending}
+            onOpenWebcam={() => setWebcamOpen(true)}
+          />
+        )}
+
+        {step === "upload" && webcamOpen && (
+          <WebcamCapture
+            onCapture={(f) => {
+              setWebcamOpen(false);
+              handlePick(f);
+            }}
+            onClose={() => setWebcamOpen(false)}
           />
         )}
 
