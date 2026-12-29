@@ -36,8 +36,10 @@ The model weights aren't in the repository. Download them and place them in `bac
 
 | File                       | Used for      | Source                                                                                                                                                             |
 | -------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `yolov8n-face.pt`          | Faces         | (add the link you used)                                                                                                                                            |
+| `yolov8n-face.pt`          | Faces         | [akanametov/yolo-face](https://github.com/akanametov/yolo-face)                                                                                                    |
 | `yolov11-license-plate.pt` | Number plates | [morsetechlab/yolov11-license-plate-detection](https://huggingface.co/morsetechlab/yolov11-license-plate-detection), file `license-plate-finetune-v1l.pt`, renamed |
+
+The face weights come from akanametov/yolo-face, released under the GPL-3.0 license. Distributing them, or software that includes them, is subject to that license. The plate weights come from morsetechlab, so check their model page for its license.
 
 Check each model's license before you reuse the code for anything beyond personal study.
 
@@ -68,9 +70,9 @@ docker run -p 7860:7860 privyvision
 
 ## License
 
-This project is released under the MIT License. See [LICENSE](LICENSE).
+This project's code is released under the MIT License. See [LICENSE](LICENSE).
 
-The pretrained model weights and the datasets used for evaluation are not covered by this license. Each has its own license, which should be checked before reuse.
+The pretrained model weights are not covered by this license. The face weights are under GPL-3.0, as noted above, and the plate weights have the license listed on their model page. The evaluation datasets have their own licenses, which should be checked before reuse.
 
 ## Contributors
 
