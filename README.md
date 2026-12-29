@@ -66,6 +66,12 @@ docker build -t privyvision .
 docker run -p 7860:7860 privyvision
 ```
 
+## License
+
+This project is released under the MIT License. See [LICENSE](LICENSE).
+
+The pretrained model weights and the datasets used for evaluation are not covered by this license. Each has its own license, which should be checked before reuse.
+
 ## Contributors
 
 Found a bug? Fixed a typo? PRs are always welcome!
